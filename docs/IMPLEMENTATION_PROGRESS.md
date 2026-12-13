@@ -26,6 +26,7 @@ Implemented deterministic analysis, durable jobs, optional Gemini and OpenAI-com
 - `bd86361` added the assessment API, database and versioned bank.
 - `275f691` added the Angular application and browser verification.
 - `373c5b7` added the deployment configuration, operational documentation and CI workflow. GitHub CI passed on that application commit, including the Linux Docker build and the Git credential scan. [GitHub Actions run](https://github.com/ProfessorGA/SoulChallenge/actions/runs/49080360864)
-- Created and verified the `soul-challenge` project in the existing Vercel Hobby workspace with Angular, Node 24, the `frontend` root and `APP_ENVIRONMENT=production`. Git linking and the hosted build are pending the Render endpoint.
-- Neon and Render opened sign-in screens. The isolated production database, production migrations, Render service and production end-to-end smoke tests need authenticated hosting access. No application deployment is live.
-- See [known limitations](KNOWN_LIMITATIONS.md) and the [deployment guide](DEPLOYMENT.md) for remaining hosted checks.
+- Provisioned the isolated Neon PostgreSQL 17 project, ran the initial production migration, and verified 104 questions, one initial administrator, and a restricted application role.
+- Deployed `f435f72` to Render and promoted Vercel after the hosted build was ready. Verified production HTTPS, security headers, administrator sign-in and refresh, invitation entry, adaptive questions, SignalR, PDF generation, reveal and revocation. Removed the temporary smoke challenge. [Live site](https://soul-challenge.vercel.app/)
+- Linked Vercel to GitHub `main` with manual production promotion. Render deploys backend input changes after CI checks pass.
+- See [known limitations](KNOWN_LIMITATIONS.md) and the [deployment guide](DEPLOYMENT.md) for operations and future releases.

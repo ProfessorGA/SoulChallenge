@@ -7,4 +7,4 @@
 - This version supports TOTP enrollment and sign-in. A recovery-code self-service flow and multiple administrator registration are outside the delivered scope.
 - HTTP requests enforce a revoked administrator refresh session immediately. Existing administrator WebSocket connections carry event metadata and close when their short-lived JWT expires. Use host-side logging configuration that excludes health-incompatible or sensitive query recording.
 - Chromium is the automated browser target. Verify Safari and Firefox against deployed origins before public release.
-- Production work includes connecting the actual existing Neon, Render and Vercel accounts, confirming current plan eligibility, checking CI and deployment behavior, and supplying an operator privacy contact and retention schedule. No pricing commitment or deployed URL is included.
+- Production uses Vercel Hobby, Render Free and Neon Free. Availability and capacity depend on the provider plans. The operator is responsible for published privacy contact details, backup retention and ongoing plan eligibility. See [deployed services and operations](DEPLOYMENT.md).

@@ -2,6 +2,8 @@
 
 **Discover the person within.** Soul Challenge is a private, invitation-only reflection on character and relationship values. An administrator issues links, follows progress with participant-controlled live sharing, reviews deterministic findings, and can open a time-limited participant view. The standard challenge contains 15 adaptive scenarios with 30 seconds per question.
 
+[Open Soul Challenge](https://soul-challenge.vercel.app/) · [Administrator sign-in](https://soul-challenge.vercel.app/admin/login)
+
 The application uses Angular 21, ASP.NET Core 10, Identity, EF Core, PostgreSQL, SignalR, Chart.js and PDFsharp/MigraDoc. External AI is optional and starts disabled.
 
 ## Start on Windows

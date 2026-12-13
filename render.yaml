@@ -8,6 +8,11 @@ services:
     dockerContext: .
     autoDeployTrigger: checksPass
     healthCheckPath: /health/ready
+    buildFilter:
+      paths:
+        - backend/**
+        - database/seed/**
+        - .dockerignore
     envVars:
       - key: ASPNETCORE_ENVIRONMENT
         value: Production
