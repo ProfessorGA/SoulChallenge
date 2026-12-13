@@ -185,6 +185,59 @@ public sealed class ApiTests(ApiFixture api) : IClassFixture<ApiFixture>
         var report = await api.Report(admin, invite.Id);
         Assert.Equal(5, report.GetProperty("report").GetProperty("content").GetProperty("answered").GetInt32());
         Assert.Equal(JsonValueKind.Null, report.GetProperty("report").GetProperty("ai").ValueKind);
+        await using var scope = api.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<Store>();
+        var stored = await db.Reports.FindAsync(invite.Id);
+        stored!.Ai = new("Synthetic enhancement.", [], [], [], [], [], []);
+        stored.AiModel = "synthetic-test-model";
+        await db.SaveChangesAsync();
+        var preferences = await Data(participant.PostAsJsonAsync("participant/preferences", new { live = false, ai = false }));
+        Assert.False(preferences.GetProperty("consent").GetProperty("ai").GetBoolean());
+        await db.Entry(stored).ReloadAsync();
+        Assert.Null(stored.Ai);
+        Assert.Null(stored.AiModel);
+        Assert.Equal(5, stored.Content.Answered);
+        await Expect(participant.PostAsJsonAsync("participant/preferences", new { live = false, ai = true }), HttpStatusCode.Conflict);
+    }
+
+    [Fact]
+    public async Task ImportedBankAndConcurrentFinalReservationsAreConsistent()
+    {
+        using var admin = await api.Admin();
+        var bank = await Data(admin.GetAsync("admin/questions?bankVersion=2.0.0"));
+        Assert.Equal(150, bank.GetProperty("total").GetInt32());
+        var preview = await Data(admin.GetAsync("admin/questions/preview"));
+        Assert.Equal(15, preview.GetProperty("positions").GetArrayLength());
+        Assert.Equal("Reflection", preview.GetProperty("positions")[14].GetProperty("type").GetString());
+        var invites = new[] { await NewChallenge(admin), await NewChallenge(admin) };
+        var ids = invites.Select(x => x.Id).ToArray();
+        await using var scope = api.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<Store>();
+        var seed = RandomNumberGenerator.GetBytes(32);
+        await db.Challenges.Where(x => ids.Contains(x.Id)).ExecuteUpdateAsync(row => row.SetProperty(x => x.SelectionSeed, seed));
+
+        async Task Run(string token)
+        {
+            using var client = await api.Join(token);
+            await Data(client.PostAsJsonAsync("participant/consent", Consent(false, false)));
+            var state = await Data(client.PostAsJsonAsync("participant/start", new { }));
+            for (var position = 1; position <= 15; position++)
+            {
+                var question = state.GetProperty("question");
+                Assert.Equal(position, question.GetProperty("position").GetInt32());
+                Assert.False(question.GetProperty("options")[0].TryGetProperty("tag", out _));
+                state = await Data(client.PostAsJsonAsync("participant/skip", new { questionId = question.GetProperty("id") }));
+            }
+            Assert.Equal(15, state.GetProperty("progress").GetProperty("skipped").GetInt32());
+        }
+
+        await Task.WhenAll(invites.Select(x => Run(x.Token)));
+        var reservations = await db.SelectionHistory.Where(x => ids.Contains(x.ChallengeId)).ToArrayAsync();
+        Assert.Equal(2, reservations.Length);
+        Assert.Equal(reservations[0].QuestionCodes[..14], reservations[1].QuestionCodes[..14]);
+        Assert.NotEqual(reservations[0].SetFingerprint, reservations[1].SetFingerprint);
+        Assert.NotEqual(reservations[0].SequenceFingerprint, reservations[1].SequenceFingerprint);
+        Assert.All(reservations, row => Assert.False(row.ReusedSet));
     }
 
     private async Task<(Guid Id, string Token)> NewChallenge(HttpClient admin, int questionCount = 15)

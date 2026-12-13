@@ -37,8 +37,10 @@ public sealed class AdminReports(Store db, TimeProvider clock, LiveEvents live, 
             var name = $"SoulChallenge_Report_SC-{c.CreatedAt.Year}-{c.Id.ToString("N")[..8]}.pdf";
             return Results.File(generator.Pdf(c, report, questions, revisions), "application/pdf", name);
         }
-        return Results.Ok(new { challenge = new { c.Id, c.ParticipantName, c.Title, c.CreatedAt, c.SubmittedAt, c.RevealSeconds, c.Status },
-            report, questions = questions.Select(AdminChallenges.View), revisions, deletionRequested = deletion,
+        var content = AssessmentAnalysisService.ForDisplay(report.Content, questions);
+        return Results.Ok(new { challenge = new { c.Id, c.ParticipantName, c.Title, c.CreatedAt, c.SubmittedAt, c.RevealSeconds, c.Status, c.BankVersion },
+            report = new { report.Id, report.ChallengeId, report.GeneratedAt, report.Status, content, report.Ai, report.AiModel },
+            questions = questions.Select(AdminChallenges.View), revisions, deletionRequested = deletion,
             reveal = AdminChallenges.RevealInfo(reveal, clock.GetUtcNow()) });
     }
 

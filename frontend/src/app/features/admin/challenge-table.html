@@ -20,6 +20,7 @@
           @for (row of view.items; track row.id) {
             <tr>
               <td><a [routerLink]="['/admin/challenges',row.id]">{{row.participantName}}</a><br><code [title]="row.id">{{row.id.slice(0,8)}}</code>
+                <small class="muted"> · Bank {{row.bankVersion ?? '1.0.0'}}</small>
                 @if (row.deletionRequested) { <br><span class="badge warn">Deletion requested</span> }</td>
               <td class="nowrap">{{row.createdAt | date:'mediumDate'}}</td>
               <td><span class="badge" [class.good]="row.status === 'InProgress'" [class.warn]="row.status === 'WaitingForParticipant'">{{label(row.status)}}</span></td>

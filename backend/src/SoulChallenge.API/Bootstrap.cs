@@ -37,6 +37,7 @@ public static class Bootstrap
                 DefaultRevealDurationSeconds = Math.Clamp(config.GetValue("Application:DefaultRevealDurationSeconds", 60), 15, 600)
             });
         await db.SaveChangesAsync(ct);
+        await QuestionBankService.SeedV2(db, ct);
         var roles = scope.ServiceProvider.GetRequiredService<RoleManager<IdentityRole<Guid>>>();
         var users = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
         if (!await roles.RoleExistsAsync(Secrets.Admin))

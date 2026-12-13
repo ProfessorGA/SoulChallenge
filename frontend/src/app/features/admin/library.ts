@@ -4,7 +4,7 @@ import { FormBuilder, FormsModule, ReactiveFormsModule, Validators } from '@angu
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { LucideArrowRight as ArrowRight, LucideDynamicIcon, LucidePlus as Plus, LucideRefreshCw as RefreshCw } from '@lucide/angular';
 import { Api, errorText, query } from '../../core/api';
-import { AuditEntry, BankQuestion, Category, Page, ReportRow, Settings, Template, categories, label } from '../../core/models';
+import { AuditEntry, BankQuestion, Category, Page, ReportRow, SelectionPreview, Settings, Template, categories, label } from '../../core/models';
 
 const pages: Record<string, {title: string; description: string}> = {
   reports: { title: 'Reports', description: 'Open submitted reflections and manage confidential review.' },
@@ -16,7 +16,7 @@ const pages: Record<string, {title: string; description: string}> = {
 };
 
 @Component({ imports: [DatePipe, RouterLink, ReactiveFormsModule, FormsModule, LucideDynamicIcon], templateUrl: './library.html',
-  styles: ['.library-list h3{margin-bottom:5px}.filterbar{display:grid;grid-template-columns:2fr 1fr auto;gap:10px}.template-row{display:flex;justify-content:space-between;gap:12px;align-items:center}.library-form{max-width:790px}.settings-fields{margin-bottom:7px}.focus{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:0 8px}@media(max-width:600px){.filterbar{grid-template-columns:1fr}}'] })
+  styles: ['.library-list h3{margin-bottom:5px}.filterbar{display:grid;grid-template-columns:2fr 1fr 1fr auto;gap:10px}.template-row{display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap}.library-form{max-width:790px}.settings-fields{margin-bottom:7px}.focus{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:0 8px}@media(max-width:700px){.filterbar{grid-template-columns:1fr}}'] })
 export class Library {
   private readonly api = inject(Api);
   private readonly router = inject(Router);
@@ -36,8 +36,10 @@ export class Library {
   readonly showTemplate = signal(false);
   readonly authenticatorKey = signal('');
   readonly focus = signal<Category[]>([]);
+  readonly selection = signal<SelectionPreview | null>(null);
   search = '';
   category = '';
+  bankVersion = '2.0.0';
   private loadOperation = 0;
 
   readonly template = this.fb.group({name: ['', [Validators.required, Validators.maxLength(100)]],
@@ -67,7 +69,9 @@ export class Library {
         case 'reports': case 'questions': case 'audit': {
           const path = this.page === 'audit' ? 'audit-logs' : this.page;
           const result = await this.api.get<Page<BankQuestion | ReportRow | AuditEntry>>('admin/' + path +
-            query({ page, search: this.page === 'questions' ? this.search : null, category: this.page === 'questions' ? this.category : null }));
+            query({ page, search: this.page === 'questions' ? this.search : null,
+              category: this.page === 'questions' ? this.category : null,
+              bankVersion: this.page === 'questions' ? this.bankVersion : null }));
           if (this.loadOperation === operation) this.result.set(result);
           break;
         }
@@ -76,6 +80,14 @@ export class Library {
       }
     } catch (error) { if (this.loadOperation === operation) this.error.set(errorText(error)); }
     finally { if (this.loadOperation === operation) this.loading.set(false); }
+  }
+
+  preview(templateId?: string) {
+    this.selection.set(null);
+    void this.save(async () => {
+      this.selection.set(await this.api.get<SelectionPreview>('admin/questions/preview' + query({ templateId })));
+      return '';
+    });
   }
 
   editTemplate(row?: Template) {

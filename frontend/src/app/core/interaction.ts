@@ -13,3 +13,10 @@ export function movePriority(items: string[], index: number, delta: number) {
 export async function copyLink(value: string) {
   await navigator.clipboard.writeText(value);
 }
+
+export function toggleMultiple(options: readonly {id: string; exclusive?: boolean}[], values: string[], id: string, limit: number) {
+  if (values.includes(id)) return values.filter(value => value !== id);
+  if (options.find(option => option.id === id)?.exclusive) return [id];
+  const substantive = values.filter(value => !options.some(option => option.id === value && option.exclusive));
+  return substantive.length < limit ? [...substantive, id] : values;
+}

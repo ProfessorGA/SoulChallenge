@@ -16,6 +16,10 @@ npm.cmd run build
 
 Integration tests exercise authorization, account and session rotation, invite replay, session isolation, consent, withdrawal, parallel answers, deadline expiry, restart recovery, optional AI fallback, response and note storage, private PDFs, report approval, grants, revocation, expiry and cascading deletion. The fixture uses a controllable clock for expiry assertions.
 
+The migration test starts on the initial V1 schema, inserts a V1 answer and approved report, and checks both after applying V2 and seeding twice. The integration suite checks all 150 imported definitions through bootstrap validation and drives concurrent sessions through an intentional final-set collision.
+
+The sampler test ran 1,000 synthetic paths, including all-skip and all-timeout runs. It measured 1,000 distinct sets and 1,000 distinct sequences, with a maximum overlap of 14 of 15 questions and zero simulated final-set fallbacks. It also verified that changing a response can change a later eligible selection.
+
 ## Local Playwright
 
 Provision a separate synthetic application database using `--initialize` and start its API and Angular app. Pass the URLs if using ports other than 5000 and 4200. Configure both the API's frontend origin and Angular public config for those QA URLs.

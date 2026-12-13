@@ -5,15 +5,15 @@ using SoulChallenge.Infrastructure;
 namespace SoulChallenge.API;
 
 public sealed record ChallengeInput(string ParticipantName, string? Title, Guid? TemplateId, int? QuestionCount,
-    int? QuestionSeconds, int InvitationHours = 24, int? RevealSeconds = null, bool Adaptive = true);
+    int? QuestionSeconds, int InvitationHours = 24, int? RevealSeconds = null, bool Adaptive = true, string BankVersion = BankVersions.V2);
 public sealed record ChallengeRow(Guid Id, string ParticipantName, string? Title, Stage Status, DateTimeOffset CreatedAt,
     DateTimeOffset LastActivity, DateTimeOffset? StartedAt, DateTimeOffset? SubmittedAt, DateTimeOffset InvitationExpiresAt,
     DateTimeOffset? LastSeen, bool Online, int QuestionCount, int QuestionSeconds, int RevealSeconds, int Position,
-    bool Consented, ReportStatus? ReportStatus, bool DeletionRequested);
+    bool Consented, ReportStatus? ReportStatus, bool DeletionRequested, string BankVersion);
 public sealed record AnswerView(Guid Id, int Position, string Code, int Version, Category Category, string Text,
     DateTimeOffset PresentedAt, DateTimeOffset Deadline, ResponseStatus Status, string[] Answer);
 
-public sealed class AdminChallenges(Store db, TimeProvider clock, IConfiguration config, LiveEvents live)
+public sealed class AdminChallenges(Store db, TimeProvider clock, IConfiguration config, LiveEvents live, QuestionBankService bank)
 {
     public async Task<IResult> Create(ChallengeInput input, CancellationToken ct)
     {
@@ -22,25 +22,26 @@ public sealed class AdminChallenges(Store db, TimeProvider clock, IConfiguration
         var seconds = input.QuestionSeconds ?? settings.DefaultQuestionSeconds;
         var reveal = input.RevealSeconds ?? settings.DefaultRevealDurationSeconds;
         if (string.IsNullOrWhiteSpace(input.ParticipantName) || input.ParticipantName.Length > 80 || input.Title?.Length > 120 ||
-            count is < 5 or > 25 || seconds is < 30 or > 180 || reveal is < 15 or > 600 || input.InvitationHours is < 1 or > 168)
+            count is < 5 or > 25 || seconds is < 30 or > 180 || reveal is < 15 or > 600 || input.InvitationHours is < 1 or > 168 ||
+            input.BankVersion is not (BankVersions.V1 or BankVersions.V2))
             throw new FlowError("Enter a display name and settings within the supported limits.", 400);
         var templateId = input.TemplateId ?? Bootstrap.DefaultTemplate;
         if (!await db.Templates.AnyAsync(x => x.Id == templateId && x.Active, ct))
             throw new FlowError("Select an active questionnaire template.", 400);
-        if (await db.Questions.CountAsync(x => x.Active, ct) < count) throw new FlowError("The active bank has too few questions.", 409);
+        await bank.Validate(input.BankVersion, count, ct);
         var now = clock.GetUtcNow();
         var token = Secrets.Generate();
         var c = new Challenge
         {
             ParticipantName = input.ParticipantName.Trim(), Title = input.Title?.Trim(), TemplateId = templateId,
             CreatedAt = now, LastActivity = now, InvitationHash = Secrets.Hash(token), InvitationExpiresAt = now.AddHours(input.InvitationHours),
-            QuestionCount = count, QuestionSeconds = seconds, RevealSeconds = reveal, Adaptive = input.Adaptive
+            QuestionCount = count, QuestionSeconds = seconds, RevealSeconds = reveal, Adaptive = input.Adaptive, BankVersion = input.BankVersion
         };
         db.Challenges.Add(c);
         db.Log(now, "ChallengeCreated", c.Id);
         await db.SaveChangesAsync(ct);
         await live.Publish(c.Id, "SessionStateChanged");
-        return Results.Created($"/api/v1/admin/challenges/{c.Id}", new { c.Id, invitationUrl = Invitation(token), c.InvitationExpiresAt, c.Status });
+        return Results.Created($"/api/v1/admin/challenges/{c.Id}", new { c.Id, invitationUrl = Invitation(token), c.InvitationExpiresAt, c.Status, c.BankVersion });
     }
 
     private string Invitation(string token) => (config["Application:FrontendBaseUrl"] ?? "http://localhost:4200").TrimEnd('/') + "/join#" + token;
@@ -54,7 +55,7 @@ public sealed class AdminChallenges(Store db, TimeProvider clock, IConfiguration
             c.QuestionCount, c.QuestionSeconds, c.RevealSeconds, db.Presented.Count(q => q.ChallengeId == c.Id),
             db.Consents.Any(s => s.ChallengeId == c.Id && s.Participate) && c.Status != Stage.Withdrawn,
             db.Reports.Where(r => r.ChallengeId == c.Id).Select(r => (ReportStatus?)r.Status).FirstOrDefault(),
-            db.Deletions.Any(d => d.ChallengeId == c.Id)));
+            db.Deletions.Any(d => d.ChallengeId == c.Id), c.BankVersion));
     }
 
     public async Task<IResult> List(string? search, Stage? status, string? sort, int? page, int? size, CancellationToken ct)
@@ -106,6 +107,8 @@ public sealed class AdminChallenges(Store db, TimeProvider clock, IConfiguration
     {
         var now = clock.GetUtcNow();
         var byStatus = await db.Challenges.GroupBy(c => c.Status).Select(g => new { status = g.Key, count = g.Count() }).ToListAsync(ct);
+        var banks = await db.Challenges.GroupBy(c => c.BankVersion).OrderBy(g => g.Key)
+            .Select(g => new { bankVersion = g.Key, count = g.Count() }).ToListAsync(ct);
         var online = await db.Sessions.CountAsync(s => s.OnlineUntil > now && s.ExpiresAt > now, ct);
         var recentFrom = now.UtcDateTime.Date.AddDays(-6);
         var recent = await db.Challenges.Where(c => c.CreatedAt >= recentFrom).Select(c => new { c.CreatedAt, c.SubmittedAt }).ToListAsync(ct);
@@ -122,7 +125,7 @@ public sealed class AdminChallenges(Store db, TimeProvider clock, IConfiguration
             total, waiting = Count(Stage.WaitingForParticipant), online, active = Count(Stage.InProgress),
             submitted, awaitingReview = awaiting, completed = Count(Stage.Completed), expired = Count(Stage.Expired),
             averageSeconds = completion, completionRate = total == 0 ? 0 : 100.0 * submitted / total,
-            distribution = byStatus, coverage,
+            distribution = byStatus, coverage, banks,
             daily = Enumerable.Range(0, 7).Select(i => new { date = recentFrom.AddDays(i).ToString("yyyy-MM-dd"),
                 count = recent.Count(x => x.CreatedAt.UtcDateTime.Date == recentFrom.AddDays(i)) })
         });

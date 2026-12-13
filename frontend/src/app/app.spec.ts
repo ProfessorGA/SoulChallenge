@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { query } from './core/api';
 import { label } from './core/models';
-import { movePriority, secondsRemaining } from './core/interaction';
+import { movePriority, secondsRemaining, toggleMultiple } from './core/interaction';
 
 describe('participant interaction', () => {
   it('bases the countdown on the server deadline and elapsed monotonic time', () => {
@@ -19,5 +19,13 @@ describe('participant interaction', () => {
   it('encodes filters and formats status labels', () => {
     expect(query({page: 2, term: 'name & title', unused: null})).toBe('?page=2&term=name+%26+title');
     expect(label('ApprovedForReveal')).toBe('Approved For Reveal');
+  });
+
+  it('enforces the multiple-selection limit and exclusive option in both directions', () => {
+    const options = [{ id: 'A' }, { id: 'B' }, { id: 'C' }, { id: 'D' }, { id: 'F', exclusive: true }];
+    expect(toggleMultiple(options, ['A', 'B', 'C'], 'D', 3)).toEqual(['A', 'B', 'C']);
+    expect(toggleMultiple(options, ['A', 'B', 'C'], 'F', 3)).toEqual(['F']);
+    expect(toggleMultiple(options, ['F'], 'B', 3)).toEqual(['B']);
+    expect(toggleMultiple(options, ['F'], 'F', 3)).toEqual([]);
   });
 });

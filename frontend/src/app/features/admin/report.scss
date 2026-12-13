@@ -1,6 +1,6 @@
 .report-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; margin-top:12px; }
 .wide { grid-column:1/-1; }
-.report-stats { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; }
+.report-stats { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px; }
 .report-stats div { display:grid; padding:12px; border:1px solid var(--line); border-radius:9px; }
 .report-stats strong { font:650 26px var(--display); color:var(--lime); }
 .dimension-chart { --chart-height: 285px; }
@@ -10,6 +10,7 @@ summary { cursor:pointer; font-weight:650; }
 summary .badge { margin-left:7px; }
 dialog { width:520px; max-height:90svh; }
 @media(max-width:770px) { .report-grid { grid-template-columns:1fr; } }
+@media(max-width:550px) { .report-stats { grid-template-columns:repeat(2,minmax(0,1fr)); } }
 @media print {
  .no-print { display:none; }
  .panel { background:white; color:#14201a; break-inside:avoid; }

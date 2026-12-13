@@ -117,6 +117,9 @@ builder.Services.AddSignalR(options =>
 builder.Services.AddProblemDetails();
 builder.Services.AddOpenApi();
 builder.Services.AddSingleton<IQuestionSelectionService, QuestionSelectionService>();
+builder.Services.AddSingleton<AdaptiveQuestionEngine>();
+builder.Services.AddScoped<QuestionBankService>();
+builder.Services.AddScoped<QuestionSelectionHistoryService>();
 builder.Services.AddSingleton<AssessmentAnalysisService>();
 builder.Services.AddSingleton<IAssessmentScoringService>(s => s.GetRequiredService<AssessmentAnalysisService>());
 builder.Services.AddSingleton<IResponseConsistencyService>(s => s.GetRequiredService<AssessmentAnalysisService>());

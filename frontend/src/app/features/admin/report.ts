@@ -24,18 +24,7 @@ export class Report {
   readonly revealRemaining = signal(0);
   readonly label = label;
   readonly icons = { ArrowLeft, CheckCircle2, Download, Eye, FileText, Printer, RefreshCw };
-  readonly hasIndices = computed(() => this.data()?.report.content.dimensions.some(value => value.index != null) ?? false);
-  readonly radar = computed<ChartConfiguration>(() => ({
-    type: 'radar',
-    data: { labels: this.data()?.report.content.dimensions.map(value => label(value.category)), datasets: [{
-      label: 'Questionnaire index', data: this.data()?.report.content.dimensions.map(value => value.index) ?? [],
-      borderColor: '#b8fa76', backgroundColor: '#b8fa7622', borderWidth: 2, pointBackgroundColor: '#b8fa76', spanGaps: false,
-    }] },
-    options: { maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: {
-      r: { min: 0, max: 100, grid: { color: '#405248' }, angleLines: { color: '#354a3c' }, ticks: { display: false },
-        pointLabels: { color: '#c8d4c7', font: { size: 10 } } },
-    } },
-  }));
+  readonly evidence = computed(() => Object.fromEntries((this.data()?.report.content.evidence ?? []).map(item => [item.reference, item])));
   readonly bars = computed<ChartConfiguration>(() => ({
     type: 'bar', data: { labels: this.data()?.report.content.dimensions.filter(dimension => dimension.presented).map(value => label(value.category)),
       datasets: [{ label: 'Answered', data: this.data()?.report.content.dimensions.filter(dimension => dimension.presented).map(value => value.answered) ?? [], backgroundColor: '#22c78a', borderRadius: 4 },

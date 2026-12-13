@@ -13,19 +13,20 @@ public sealed record StartInput(int? AccommodationSeconds);
 public sealed record AnswerInput(Guid QuestionId, string[]? OptionIds);
 public sealed record ConsentInfo(string Version, bool Adult, bool Participate, bool ShareSubmitted, bool Live, bool Ai, DateTimeOffset At);
 public sealed record ParticipantQuestion(Guid Id, int Position, string Text, QuestionType Type, int MaxSelections,
-    DateTimeOffset PresentedAt, DateTimeOffset Deadline, PublicOption[] Options);
-public sealed record PublicOption(string Id, string Text);
+    DateTimeOffset PresentedAt, DateTimeOffset Deadline, PublicOption[] Options, string BankVersion);
+public sealed record PublicOption(string Id, string Text, bool Exclusive);
 public sealed record ProgressInfo(int Answered, int Skipped, int TimedOut, int Presented);
 public sealed record ParticipantState(Guid Id, string ParticipantName, string? Title, Stage Status, long Revision, int QuestionCount,
     int QuestionSeconds, DateTimeOffset ServerTime, ConsentInfo? Consent, ParticipantQuestion? Question,
-    ProgressInfo Progress, DateTimeOffset? RevealExpiresAt, bool DeletionRequested);
+    ProgressInfo Progress, DateTimeOffset? RevealExpiresAt, bool DeletionRequested, string BankVersion);
 
 public sealed class FlowError(string message, int statusCode) : Exception(message)
 {
     public int StatusCode { get; } = statusCode;
 }
 
-public sealed class ParticipantFlow(Store db, TimeProvider clock, IQuestionSelectionService selection, LiveEvents live, IConfiguration config)
+public sealed class ParticipantFlow(Store db, TimeProvider clock, QuestionBankService bank, QuestionSelectionHistoryService reservations,
+    LiveEvents live, IConfiguration config)
 {
     public const string ConsentVersion = "1.0";
 
@@ -89,6 +90,7 @@ public sealed class ParticipantFlow(Store db, TimeProvider clock, IQuestionSelec
     {
         if (c.Status == Stage.InProgress) return;
         if (c.Status != Stage.ConsentAccepted) throw Conflict();
+        await bank.Pin(c, token);
         if (input.AccommodationSeconds is { } seconds)
         {
             if (seconds < c.QuestionSeconds || seconds > 180) throw new FlowError("Choose a supported response window.", 400);
@@ -113,15 +115,19 @@ public sealed class ParticipantFlow(Store db, TimeProvider clock, IQuestionSelec
             await Present(c, history, now, token);
         }, "QuestionPresented", ct);
 
-    public Task<ParticipantState> Submit(Guid id, CancellationToken ct) => Change(id, "ChallengeSubmitted", (c, history, now, _) =>
+    public Task<ParticipantState> Submit(Guid id, CancellationToken ct) => Change(id, "ChallengeSubmitted", async (c, history, now, token) =>
     {
-        if (c.SubmittedAt is not null) return Task.CompletedTask;
+        if (c.SubmittedAt is not null) return;
         if (c.Status != Stage.InProgress || history.Count != c.QuestionCount || history.Any(x => x.Status == ResponseStatus.Presented))
             throw Conflict();
         c.Status = Stage.Submitted;
         c.SubmittedAt = now;
+        if (c.BankVersion == BankVersions.V2)
+        {
+            var reservation = await db.SelectionHistory.FindAsync([id], token) ?? throw new InvalidOperationException("Question set reservation missing.");
+            reservation.CompletedAt = now;
+        }
         db.Jobs.Add(new() { ChallengeId = id, AvailableAt = now });
-        return Task.CompletedTask;
     }, null, ct);
 
     public Task<ParticipantState> Withdraw(Guid id, CancellationToken ct) => Change(id, "SessionStateChanged", async (c, _, now, token) =>
@@ -132,6 +138,9 @@ public sealed class ParticipantFlow(Store db, TimeProvider clock, IQuestionSelec
         c.InvitationHash = null;
         db.Consents.Add(new() { ChallengeId = id, At = now, Version = ConsentVersion });
         await db.Presented.Where(x => x.ChallengeId == id).ExecuteDeleteAsync(token);
+        await db.SelectionHistory.Where(x => x.ChallengeId == id).ExecuteDeleteAsync(token);
+        c.SelectionPool = null;
+        c.SelectionSeed = null;
         db.Log(now, "ParticipantWithdrew", id);
     }, null, ct, clearHistory: true);
 
@@ -159,7 +168,10 @@ public sealed class ParticipantFlow(Store db, TimeProvider clock, IQuestionSelec
         if (challenge is null || challenge.Status != Stage.Completed || reveal is null || !reveal.IsActive(now) ||
             report?.Status != ReportStatus.ApprovedForReveal || await db.Deletions.AnyAsync(x => x.ChallengeId == id, ct))
             throw new FlowError("Results are currently private.", 403);
-        return Results.Ok(new { serverTime = now, reveal.ExpiresAt, report.Content.Dimensions, report.Content.Observations, report.Content.Comparisons, report.Content.Limitation });
+        var content = AssessmentAnalysisService.ForDisplay(report.Content,
+            report.Content.Formats is null ? await db.QuestionsFor(id, ct) : null);
+        return Results.Ok(new { serverTime = now, reveal.ExpiresAt, content.Dimensions, content.Observations, content.Comparisons,
+            content.Limitation, content.BankVersion, content.Positions, content.Formats });
     }
 
     public async Task Expire(Guid id, CancellationToken ct)
@@ -202,7 +214,7 @@ public sealed class ParticipantFlow(Store db, TimeProvider clock, IQuestionSelec
         var state = new ParticipantState(id, c.ParticipantName, c.Title, c.Status, c.Revision, c.QuestionCount,
             c.QuestionSeconds, now, consent is null ? null : Info(consent),
             c.Status == Stage.InProgress && newQuestion is { Status: ResponseStatus.Presented } ? Public(newQuestion) : null,
-            Progress(history), reveal?.IsActive(now) == true ? reveal.ExpiresAt : null, deletion);
+            Progress(history), reveal?.IsActive(now) == true ? reveal.ExpiresAt : null, deletion, c.BankVersion);
         await tx.CommitAsync(ct);
         if (timedOut) await live.Publish(id, "QuestionTimedOut");
         if (change is not null) await live.Publish(id, change);
@@ -217,11 +229,9 @@ public sealed class ParticipantFlow(Store db, TimeProvider clock, IQuestionSelec
         if (history.Count >= c.QuestionCount) return;
         // PostgreSQL timestamps store microseconds. Return the same deadline before and after reload.
         now = now.AddTicks(-(now.Ticks % 10));
-        var bank = await db.Questions.Where(x => x.Active)
-            .Join(db.Versions, q => new { Code = q.Code, Version = q.CurrentVersion }, v => new { Code = v.QuestionCode, v.Version },
-                (_, v) => new QuestionSnapshot(v.QuestionCode, v.Version, v.Definition)).ToListAsync(ct);
-        var template = await db.Templates.FindAsync([c.TemplateId], ct);
-        var q = selection.Select(c.Id, c.QuestionCount, c.Adaptive, template?.Focus ?? [], bank, history);
+        QuestionSnapshot q;
+        try { q = await bank.Select(c, history, reservations, now, ct); }
+        catch (QuestionConfigurationException error) { throw new FlowError(error.Message, 409); }
         var item = new ChallengeQuestion { ChallengeId = c.Id, Position = history.Count + 1, Snapshot = q, PresentedAt = now, Deadline = now.AddSeconds(c.QuestionSeconds) };
         db.Presented.Add(item);
         history.Add(item);
@@ -236,7 +246,8 @@ public sealed class ParticipantFlow(Store db, TimeProvider clock, IQuestionSelec
         list.Count(x => x.Status == ResponseStatus.TimedOut), list.Count);
     public static ConsentInfo Info(ConsentRevision c) => new(c.Version, c.Adult, c.Participate, c.ShareSubmitted, c.Live, c.Ai, c.At);
     public static ParticipantQuestion Public(ChallengeQuestion q) => new(q.Id, q.Position, q.Snapshot.Definition.Text, q.Snapshot.Definition.Type,
-        q.Snapshot.Definition.MaxSelections, q.PresentedAt, q.Deadline, q.Snapshot.Definition.Options.Select(x => new PublicOption(x.Id, x.Text)).ToArray());
+        q.Snapshot.Definition.MaxSelections, q.PresentedAt, q.Deadline,
+        q.Snapshot.Definition.Options.Select(x => new PublicOption(x.Id, x.Text, x.Exclusive)).ToArray(), q.Snapshot.BankVersion);
     public static FlowError Conflict() => new("That action is unavailable at this stage of the challenge.", 409);
     public static void Touch(Challenge c, DateTimeOffset now) { c.LastActivity = now; c.Revision++; }
 }

@@ -15,25 +15,32 @@
       @if (model.deletionRequested) { <span class="badge warn">Deletion requested</span> }</div>
       <p class="muted small">Challenge <code>{{id}}</code> · Report <code>{{report.id}}</code><br>
         Created {{model.challenge.createdAt | date:'medium'}} · Submitted {{model.challenge.submittedAt | date:'medium'}} · Report generated {{report.generatedAt | date:'medium'}}</p>
-      <div class="report-stats"><div><strong>{{content.answered}}</strong>Answered</div><div><strong>{{content.skipped}}</strong>Skipped</div><div><strong>{{content.timedOut}}</strong>Timed out</div></div>
+      <div class="report-stats"><div><strong>{{content.positions ?? model.questions.length}}</strong>Positions</div><div><strong>{{content.answered}}</strong>Answered</div><div><strong>{{content.skipped}}</strong>Skipped</div><div><strong>{{content.timedOut}}</strong>Timed out</div></div>
       <p class="notice">{{content.limitation}}</p>
     </section>
     <section class="panel stack"><h2>Response coverage</h2><sc-chart class="dimension-chart" [config]="bars()" description="Questions presented and answered by category" />
-      <div class="table-wrap"><table><thead><tr><th>Category</th><th>Answered</th><th>Questionnaire index</th></tr></thead><tbody>
+      <div class="table-wrap"><table><thead><tr><th>Category</th><th>Answered / presented</th></tr></thead><tbody>
         @for (dimension of content.dimensions; track dimension.category) {
-          @if (dimension.presented) { <tr><td>{{label(dimension.category)}}</td><td>{{dimension.answered}} / {{dimension.presented}}</td><td>{{dimension.index === null ? 'Insufficient responses' : dimension.index + ' / 100'}}</td></tr> }
+          @if (dimension.presented) { <tr><td>{{label(dimension.category)}}</td><td>{{dimension.answered}} / {{dimension.presented}}</td></tr> }
         }
       </tbody></table></div>
     </section>
-    <section class="panel stack"><h2>Expressed values overview</h2>
-      @if (hasIndices()) { <sc-chart class="dimension-chart" [config]="radar()" description="Radar chart of available questionnaire indices" /> }
-      @else { <div class="empty"><img src="/assets/emblem.svg" alt=""><p>Insufficient responses for interpretation.</p></div> }
-      <p class="muted">Questionnaire indices reflect only the scored choices available for a category.</p>
+    <section class="panel stack"><h2>Format coverage</h2>
+      <p class="muted">Question bank {{content.bankVersion ?? '1.0.0'}}</p>
+      <div class="table-wrap"><table><thead><tr><th>Format</th><th>Answered / presented</th></tr></thead><tbody>
+        @for (format of content.formats ?? []; track format.type) {
+          <tr><td>{{label(format.type)}}</td><td>{{format.answered}} / {{format.presented}}</td></tr>
+        }
+      </tbody></table></div>
     </section>
     <section class="panel stack wide"><h2>Submitted responses</h2>
       @for (item of model.questions; track item.id) {
         <details><summary>{{item.position}}. {{item.text}} <span class="badge">{{label(item.status)}}</span></summary>
-          <p class="muted small">{{item.code}}.v{{item.version}} · {{label(item.category)}}</p><p>{{item.answer.join(' / ') || label(item.status)}}</p></details>
+          <p class="muted small">{{item.code}}.v{{item.version}} · {{label(item.category)}}</p><p>{{item.answer.join(' / ') || label(item.status)}}</p>
+          @if (evidence()[item.code + '.v' + item.version]; as response) {
+            <p class="muted small">{{response.context}} @if (response.priorities.length) { Stated priorities include {{response.priorities.join(', ')}}. }</p>
+          }
+        </details>
       }
     </section>
     <section class="panel stack"><h2>Deterministic findings</h2>
@@ -78,7 +85,7 @@
         <details><summary>Participant-facing preview</summary>
           <p>{{content.limitation}}</p>
           @for (dimension of content.dimensions; track dimension.category) {
-            @if (dimension.presented) { <div>{{label(dimension.category)}} · {{dimension.answered}} / {{dimension.presented}} answered · {{dimension.index ?? 'Insufficient responses'}}</div> }
+            @if (dimension.presented) { <div>{{label(dimension.category)}} · {{dimension.answered}} / {{dimension.presented}} answered</div> }
           }
           @for (item of content.observations; track $index) { <p>{{item.interpretation}}</p> }
           @for (item of content.comparisons; track $index) { <p>{{item.interpretation}}</p> }

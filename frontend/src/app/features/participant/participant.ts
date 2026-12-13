@@ -1,23 +1,24 @@
 import { Location } from '@angular/common';
+import { CdkDrag, CdkDragHandle, CdkDropList, moveItemInArray } from '@angular/cdk/drag-drop';
 import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
-import { LucideArrowDown as ArrowDown, LucideArrowLeft as ArrowLeft, LucideArrowRight as ArrowRight, LucideArrowUp as ArrowUp, LucideCheck as Check, LucideCircleCheck as CheckCircle2, LucideClock3 as Clock3, LucideEye as Eye, LucideLockKeyhole as LockKeyhole, LucideDynamicIcon, LucideShieldCheck as ShieldCheck, LucideWifiOff as WifiOff } from '@lucide/angular';
+import { LucideArrowDown as ArrowDown, LucideArrowLeft as ArrowLeft, LucideArrowRight as ArrowRight, LucideArrowUp as ArrowUp, LucideCheck as Check, LucideCircleCheck as CheckCircle2, LucideClock3 as Clock3, LucideEye as Eye, LucideGripVertical as Grip, LucideLockKeyhole as LockKeyhole, LucideDynamicIcon, LucideShieldCheck as ShieldCheck, LucideWifiOff as WifiOff } from '@lucide/angular';
 import { Api, ApiError, errorText, recoveryToken } from '../../core/api';
 import { Question, Results, Session, completeStages, label, terminalStages } from '../../core/models';
 import { Realtime } from '../../core/realtime';
 import { Brand } from '../../shared/brand';
 
-import { movePriority, secondsRemaining } from '../../core/interaction';
+import { movePriority, secondsRemaining, toggleMultiple } from '../../core/interaction';
 
-@Component({ imports: [Brand, RouterLink, ReactiveFormsModule, LucideDynamicIcon], templateUrl: './participant.html', styleUrl: './participant.scss' })
+@Component({ imports: [Brand, RouterLink, ReactiveFormsModule, LucideDynamicIcon, CdkDrag, CdkDragHandle, CdkDropList], templateUrl: './participant.html', styleUrl: './participant.scss' })
 export class Participant {
   private readonly api = inject(Api);
   private readonly route = inject(ActivatedRoute);
   private readonly location = inject(Location);
   private readonly destroy = inject(DestroyRef);
   private readonly fb = inject(FormBuilder).nonNullable;
-  readonly icons = { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Check, CheckCircle2, Clock3, Eye, LockKeyhole, ShieldCheck, WifiOff };
+  readonly icons = { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Check, CheckCircle2, Clock3, Eye, Grip, LockKeyhole, ShieldCheck, WifiOff };
   readonly label = label;
   readonly state = signal<Session | null>(null);
   readonly results = signal<Results | null>(null);
@@ -55,13 +56,14 @@ export class Participant {
   private lastReveal = 0;
   private resultAttempt = '';
   private resultVersion = 0;
+  private resultRequest?: AbortController;
   private fetching = false;
   private disposed = false;
   private nextSync = 0;
 
   constructor() {
     const tick = setInterval(() => this.tick(), 240);
-    this.destroy.onDestroy(() => { this.disposed = true; clearInterval(tick); this.realtime.stop(); });
+    this.destroy.onDestroy(() => { this.disposed = true; clearInterval(tick); this.resultRequest?.abort(); this.realtime.stop(); });
     void this.enter();
   }
 
@@ -128,8 +130,11 @@ export class Participant {
 
   private async loadResults() {
     const revision = ++this.resultVersion;
+    this.resultRequest?.abort();
+    const request = new AbortController();
+    this.resultRequest = request;
     try {
-      const result = await this.api.get<Results>('participant/results', 'participant');
+      const result = await this.api.request<Results>('participant/results', {role: 'participant', signal: request.signal});
       if (this.disposed || revision !== this.resultVersion) return;
       this.lastReveal = performance.now();
       this.expiration.set(secondsRemaining(result.expiresAt, result.serverTime, 0));
@@ -138,13 +143,16 @@ export class Participant {
         this.location.replaceState('/challenge/results');
       }
     } catch (error) {
-      if (!(error instanceof ApiError) || error.status !== 403) {
+      if (!request.signal.aborted && (!(error instanceof ApiError) || error.status !== 403)) {
         this.resultAttempt = '';
       }
+    } finally {
+      if (this.resultRequest === request) this.resultRequest = undefined;
     }
   }
 
   private clearResults() {
+    this.resultRequest?.abort();
     this.resultVersion++;
     this.results.set(null);
     this.expiration.set(0);
@@ -190,11 +198,19 @@ export class Participant {
 
   toggleOption(question: Question, id: string) {
     if (question.type !== 'MultipleSelection') this.selected.set([id]);
-    else this.selected.update(values => values.includes(id) ? values.filter(value => value !== id) :
-      values.length < question.maxSelections ? [...values, id] : values);
+    else this.selected.update(values => toggleMultiple(question.options, values, id, question.maxSelections));
   }
 
   reorder(index: number, delta: number) { this.selected.update(values => movePriority(values, index, delta)); }
+
+  dropRank(from: number, to: number) {
+    if (from === to || this.busy() || !this.questionTime()) return;
+    this.selected.update(values => {
+      const reordered = [...values];
+      moveItemInArray(reordered, from, to);
+      return reordered;
+    });
+  }
 
   openPrefs() {
     const consent = this.state()?.consent;

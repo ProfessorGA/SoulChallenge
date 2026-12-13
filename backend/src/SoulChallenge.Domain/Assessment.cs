@@ -1,23 +1,38 @@
 namespace SoulChallenge.Domain;
 
 public enum Stage { Draft, Created, WaitingForParticipant, Joined, ConsentAccepted, InProgress, Submitted, Analysing, AnalysisCompleted, Completed, Withdrawn, Cancelled, Expired, Archived }
-public enum Category { Honesty, Integrity, Empathy, Accountability, Fairness, RelationshipTrust, Commitment, Boundaries, EmotionalResponsibility, SelfAwareness, ConflictResolution, DecisionMaking, ResponseConsistency }
-public enum QuestionType { SingleChoice, YesNo, MultipleSelection, SituationalJudgement, Likert, PriorityRanking }
+public enum Category { Honesty, Integrity, Empathy, Accountability, Fairness, RelationshipTrust, Commitment, Boundaries, EmotionalResponsibility, SelfAwareness, ConflictResolution, DecisionMaking, ResponseConsistency,
+    HonestyAndCredit, LoyaltyAndCommitment, SelfControlAndCompetingIncentives, RelationshipBoundaries, PrivacyAndTransparency, SelfInterestAndFairness, EmotionalMaturity, TrustAndReliability, JealousyAndPersonalFreedom, ForgivenessAndRepair, SocialInfluenceAndIndependence, ContextAndConsistency, FinalSelfReflection }
+public enum QuestionType { SingleChoice, YesNo, MultipleSelection, SituationalJudgement, Likert, PriorityRanking, Reflection }
 public enum Difficulty { Introductory, Intermediate, Complex }
 public enum ResponseStatus { Presented, Answered, Skipped, TimedOut }
 public enum ReportStatus { Pending, Generated, AwaitingReview, Reviewed, ApprovedForReveal }
 public enum JobStatus { Pending, Running, Completed }
 
-public sealed record Option(string Id, string Text, string Theme, int? Index = null, Category? Branch = null);
+public static class BankVersions
+{
+    public const string V1 = "1.0.0";
+    public const string V2 = "2.0.0";
+}
+
+public sealed record Option(string Id, string Text, string Theme, int? Index = null, Category? Branch = null,
+    string? Tag = null, bool Exclusive = false);
 public sealed record QuestionDefinition(string Text, Category Category, QuestionType Type, Difficulty Difficulty,
-    Option[] Options, string? Group = null, string[]? RelatedIds = null, int MaxSelections = 2, bool FinalReflection = false);
-public sealed record QuestionSnapshot(string Code, int Version, QuestionDefinition Definition);
+    Option[] Options, string? Group = null, string[]? RelatedIds = null, int MaxSelections = 2, bool FinalReflection = false,
+    string[]? Themes = null, bool NeutralContext = false);
+public sealed record QuestionSnapshot(string Code, int Version, QuestionDefinition Definition, string BankVersion = BankVersions.V1);
+public sealed record PinnedQuestion(string Code, int Version);
+public sealed record PinnedBank(PinnedQuestion[] Questions, Category[] Focus);
 public sealed record Dimension(Category Category, int Presented, int Answered, int? Index);
+public sealed record FormatCoverage(QuestionType Type, int Presented, int Answered);
+public sealed record ResponseEvidence(string Reference, Category Category, QuestionType Type, string Prompt,
+    string[] OptionIds, string[] Options, string[] Priorities, string Context);
 public sealed record Observation(string Interpretation, string[] EvidenceReferences, string Limitation, string? ReflectionTopic);
 public sealed record AiCommentary(string ExecutiveSummary, string[] ExpressedValues, string[] ContextualObservations,
     string[] ReflectionTopics, string[] FollowUpQuestions, string[] EvidenceReferences, string[] Limitations);
 public sealed record ReportContent(int Answered, int Skipped, int TimedOut, Dimension[] Dimensions,
-    Observation[] Observations, Observation[] Comparisons, string Limitation, string Version);
+    Observation[] Observations, Observation[] Comparisons, string Limitation, string Version,
+    string BankVersion = BankVersions.V1, int Positions = 0, FormatCoverage[]? Formats = null, ResponseEvidence[]? Evidence = null);
 
 public sealed class Challenge
 {
@@ -37,6 +52,9 @@ public sealed class Challenge
     public bool Adaptive { get; set; } = true;
     public Guid TemplateId { get; set; }
     public long Revision { get; set; }
+    public string BankVersion { get; set; } = BankVersions.V1;
+    public byte[]? SelectionSeed { get; set; }
+    public PinnedBank? SelectionPool { get; set; }
 }
 
 public sealed class ChallengeSession
@@ -73,9 +91,23 @@ public sealed class QuestionnaireTemplate
 public sealed class Question
 {
     public string Code { get; set; } = "";
+    public string BankVersion { get; set; } = BankVersions.V1;
     public bool Active { get; set; } = true;
     public int CurrentVersion { get; set; } = 1;
     public List<QuestionVersion> Versions { get; set; } = [];
+}
+
+public sealed class QuestionSelectionHistory
+{
+    public Guid ChallengeId { get; set; }
+    public string BankVersion { get; set; } = BankVersions.V2;
+    public string SequenceFingerprint { get; set; } = "";
+    public string SetFingerprint { get; set; } = "";
+    public string ReservationKey { get; set; } = "";
+    public string[] QuestionCodes { get; set; } = [];
+    public DateTimeOffset ReservedAt { get; set; }
+    public DateTimeOffset? CompletedAt { get; set; }
+    public bool ReusedSet { get; set; }
 }
 
 public sealed class QuestionVersion

@@ -15,7 +15,7 @@ export class Create {
   private readonly api = inject(Api);
   readonly form = inject(FormBuilder).nonNullable.group({
     participantName: ['', [Validators.required, Validators.maxLength(80)]], title: ['', Validators.maxLength(120)],
-    templateId: [''], questionCount: [15, [Validators.required, Validators.min(5), Validators.max(25)]],
+    bankVersion: ['2.0.0'], templateId: [''], questionCount: [15, [Validators.required, Validators.min(5), Validators.max(25)]],
     questionSeconds: [30, [Validators.required, Validators.min(30), Validators.max(180)]],
     invitationHours: [24, [Validators.required, Validators.min(1), Validators.max(168)]],
     revealSeconds: [60, [Validators.required, Validators.min(15), Validators.max(600)]], adaptive: [true],

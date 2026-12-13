@@ -20,9 +20,16 @@
         <h2>Response coverage</h2>
         <div class="result-metrics">
           @for (dimension of visible.dimensions; track dimension.category) {
-            @if (dimension.presented) { <div><b>{{label(dimension.category)}}</b><span>{{dimension.answered}} of {{dimension.presented}} answered</span><small>{{dimension.index === null ? 'Insufficient responses for interpretation.' : 'Questionnaire index ' + dimension.index + ' / 100'}}</small></div> }
+            @if (dimension.presented) { <div><b>{{label(dimension.category)}}</b><span>{{dimension.answered}} of {{dimension.presented}} answered</span></div> }
           }
         </div>
+        @if (visible.formats?.length) {
+          <h2>Formats covered</h2><div class="result-metrics">
+            @for (format of visible.formats; track format.type) {
+              <div><b>{{label(format.type)}}</b><span>{{format.answered}} of {{format.presented}} answered</span></div>
+            }
+          </div>
+        }
         <h2>Reflection findings</h2>
         @for (item of visible.observations; track $index) { <article class="observation"><p>{{item.interpretation}}</p><div class="muted small">{{item.limitation}} · {{item.evidenceReferences.join(', ')}}</div></article> }
         @if (visible.comparisons.length) {
@@ -88,10 +95,10 @@
         </div>
         <h1 class="question-title">{{q.text}}</h1>
         @if (q.type === 'PriorityRanking') {
-          <p class="muted">Use the arrows to rank your priorities, with the highest priority first.</p>
-          <ol class="choices ranking">
+          <p class="muted">Drag an option or use its arrow buttons. Put the highest priority first.</p>
+          <ol class="choices ranking" cdkDropList (cdkDropListDropped)="dropRank($event.previousIndex, $event.currentIndex)">
             @for (option of rankOptions(); track option.id; let i = $index) {
-              <li><b class="option-key">{{i + 1}}</b><span>{{option.text}}</span><div class="actions">
+              <li cdkDrag [cdkDragDisabled]="busy() || !questionTime()"><span class="rank-grip" cdkDragHandle aria-hidden="true"><svg class="icon" [lucideIcon]="icons.Grip" [size]="18"></svg></span><b class="option-key">{{i + 1}}</b><span>{{option.text}}</span><div class="actions">
                 <button class="button button-outline" type="button" [disabled]="i === 0" [attr.aria-label]="'Move ' + option.text + ' up'" (click)="reorder(i, -1)"><svg class="icon" [lucideIcon]="icons.ArrowUp" [size]="16" aria-hidden="true"></svg></button>
                 <button class="button button-outline" type="button" [disabled]="i === selected().length - 1" [attr.aria-label]="'Move ' + option.text + ' down'" (click)="reorder(i, 1)"><svg class="icon" [lucideIcon]="icons.ArrowDown" [size]="16" aria-hidden="true"></svg></button>
               </div></li>
@@ -102,7 +109,7 @@
           @for (option of q.options; track option.id) {
             <label class="answer-choice" [class.chosen]="selected().includes(option.id)">
               <input [type]="q.type === 'MultipleSelection' ? 'checkbox' : 'radio'" name="answer" [checked]="selected().includes(option.id)"
-                [disabled]="q.type === 'MultipleSelection' && selected().length === q.maxSelections && !selected().includes(option.id)"
+                [disabled]="q.type === 'MultipleSelection' && !option.exclusive && selected().length === q.maxSelections && !selected().includes(option.id)"
                 (change)="toggleOption(q, option.id)">
               <span>{{option.text}}</span>
             </label>
@@ -110,7 +117,7 @@
           </fieldset>
         }
         <div class="actions question-actions">
-          <button class="button button-plain" type="button" (click)="perform('skip', {questionId: q.id})" [disabled]="busy() || !questionTime()">Skip question</button>
+          <button class="button button-plain" type="button" (click)="perform('skip', {questionId: q.id})" [disabled]="busy() || !questionTime()">Prefer not to answer</button>
           <button class="button button-primary" type="button" (click)="perform('answer', {questionId: q.id, optionIds: selected()})" [disabled]="busy() || !questionTime() || !selectedValid()">Next <svg class="icon" [lucideIcon]="icons.ArrowRight" [size]="17" aria-hidden="true"></svg></button>
         </div>
       </section>

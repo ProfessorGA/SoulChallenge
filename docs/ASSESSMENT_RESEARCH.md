@@ -1,6 +1,6 @@
 # Assessment research and limits
 
-The bank contains original adult reflection scenarios. The design borrows general ideas about choices in context and self-report interpretation. Item scores and categories are authored conventions. They have no psychometric validation, norms or predictive calibration.
+The banks contain original adult reflection scenarios. The design borrows general ideas about choices in context and self-report interpretation. V2 evidence codes describe the selected priorities within an item. The banks have no psychometric validation, norms or predictive calibration. Different adaptive question sets are not statistically equivalent, so coverage counts cannot support participant comparisons.
 
 - HEXACO illustrates how sincerity and fairness can be discussed as distinct expressions of Honesty–Humility. The app uses original situations to explore those themes. [HEXACO scale descriptions](https://hexaco.org/scaledescriptions)
 - IPIP illustrates why item wording and construct coverage should be documented. The bank uses new wording and its own category definitions. [International Personality Item Pool](https://ipip.ori.org/)

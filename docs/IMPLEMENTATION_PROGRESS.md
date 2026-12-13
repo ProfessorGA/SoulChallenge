@@ -1,5 +1,12 @@
 # Implementation progress
 
+## V2 implementation and local verification
+
+- Imported the 150 supplied questions across 15 categories. Migration `20261213095930_AddVersionedV2QuestionBank` adds bank metadata and selection history. A PostgreSQL migration test preserved V1 answers and reports and verified an idempotent V2 import.
+- Verified 1,000 distinct question sets and sequences across 1,000 standard simulations. Maximum overlap was 14 of 15 questions, with zero simulated final-set fallbacks. Two simultaneous test sessions with the same seed kept their first 14 selections and reserved different final sets.
+- Passed 14 backend unit tests, 8 PostgreSQL integration tests, 4 Angular unit tests and 3 Chromium workflows. Built the Angular production bundle and ASP.NET Core Release binaries. Chromium verified the exact standard format quotas, multiple-selection exclusivity, keyboard ranking, live sharing, reconnection, PDF download and result expiry.
+- NuGet and npm production audits found zero vulnerable packages. The npm build-dependency audit reported 14 moderate advisories and zero high or critical advisories. See [production deployment](DEPLOYMENT.md) for release operations.
+
 ## Foundation and persistence
 
 Cloned the existing empty ProfessorGA/SoulChallenge repository on main. Built the modular Angular 21 and ASP.NET Core 10 projects with locked npm and NuGet dependencies. Added PostgreSQL migrations, the Windows setup scripts, Docker and hosting declarations. Applied the initial migration to isolated local PostgreSQL databases and bootstrapped the administrator, default template and question bank.

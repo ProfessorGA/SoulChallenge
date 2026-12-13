@@ -23,7 +23,10 @@
 .answer-choice.chosen { background:#20301d; }
 .answer-choice input { margin:0; }
 .ranking { list-style:none; }
-.ranking li > span { flex:1; }
+.ranking li > span:not(.rank-grip) { flex:1; }
+.rank-grip { cursor:grab; color:var(--muted); touch-action:none; }
+.cdk-drag-placeholder { opacity:.2; }
+.cdk-drag-preview { list-style:none; display:flex; align-items:center; gap:12px; padding:11px 13px; border:1px solid var(--line-strong); border-radius:9px; background:#15241a; color:var(--ink); }
 .ranking li .actions { gap:3px; }
 .ranking .button { min-height:35px; padding:5px; }
 .option-key { color:var(--lime); width:22px; }

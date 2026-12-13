@@ -50,10 +50,29 @@ async function consent(participant: Page, link: string, live: boolean) {
 
 async function answer(page: Page) {
   const radio = page.getByRole('radio').first();
-  const checkbox = page.locator('.choices').getByRole('checkbox').first();
+  const none = page.locator('.choices').getByRole('checkbox', { name: 'None of these' });
+  const substantive = page.locator('.choices').getByRole('checkbox', { name: /^(?!None of these$).+/ }).first();
   if (await radio.count()) await radio.check();
-  else if (await checkbox.count()) await checkbox.check();
-  else await expect(page.getByRole('button', { name: /^Move .* down$/ }).first()).toBeVisible();
+  else if (await none.count()) {
+    await substantive.check();
+    await none.check();
+    await expect(page.locator('.choices').getByRole('checkbox', { checked: true })).toHaveCount(1);
+    await substantive.check();
+    await expect(none).not.toBeChecked();
+  } else {
+    const rank = page.locator('.ranking li');
+    const label = await rank.nth(1).locator('span:not(.rank-grip)').textContent();
+    await page.getByRole('button', { name: /^Move .* down$/ }).first().click();
+    await expect(rank.first().locator('span:not(.rank-grip)')).toHaveText(label!);
+    const grip = await rank.first().locator('.rank-grip').boundingBox();
+    const target = await rank.nth(1).boundingBox();
+    expect(grip && target).toBeTruthy();
+    await page.mouse.move(grip!.x + grip!.width / 2, grip!.y + grip!.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(grip!.x + grip!.width / 2, target!.y + target!.height / 2 + 8, { steps: 12 });
+    await page.mouse.up();
+    await expect(rank.nth(1).locator('span:not(.rank-grip)')).toHaveText(label!);
+  }
   await page.getByRole('button', { name: 'Next', exact: true }).click();
 }
 
@@ -71,11 +90,16 @@ test('independent administrator and participant complete 15 questions, review, P
     const initialId = await participant.locator('[data-question-id]').getAttribute('data-question-id');
     await participant.reload();
     await expect(participant.locator('[data-question-id]')).toHaveAttribute('data-question-id', initialId!);
+    const formats: Record<string, number> = {};
     for (let i = 1; i <= 15; i++) {
       await expect(participant.locator('.question-progress')).toContainText('Question ' + i + ' of 15');
+      const format = (await participant.locator('.question-meta .overline').textContent())!.trim();
+      formats[format] = (formats[format] ?? 0) + 1;
+      if (i === 15) expect(format).toBe('Reflection');
       await answer(participant);
       if (i === 1) await expect(admin.getByText(/Answered$/).filter({ hasText: /^1 · .* · Answered$/ })).toBeVisible();
     }
+    expect(formats).toEqual({ 'Situational Judgement': 6, 'Single Choice': 3, 'Multiple Selection': 2, 'Yes No': 2, 'Priority Ranking': 1, Reflection: 1 });
     await participant.getByRole('button', { name: 'Submit Soul Challenge' }).click();
     await expect(participant.getByRole('heading', { name: /SOUL CHALLENGE\s*COMPLETED/ })).toBeVisible();
     await admin.getByRole('link', { name: 'Open report' }).click();
@@ -128,12 +152,12 @@ test('live sharing can be revoked and browser reconnection restores server state
     const question = participant.locator('[data-question-id]');
     const id = await question.getAttribute('data-question-id');
     await participantContext.setOffline(true);
-    await participant.getByRole('button', { name: 'Skip question' }).click();
+    await participant.getByRole('button', { name: 'Prefer not to answer' }).click();
     await expect(participant.getByRole('alert')).toContainText(/connect/i);
     await participantContext.setOffline(false);
     await expect(participant.getByText('Live connection', { exact: true })).toBeVisible({timeout: 12000});
     await expect(question).toHaveAttribute('data-question-id', id!);
-    await participant.getByRole('button', { name: 'Skip question' }).click();
+    await participant.getByRole('button', { name: 'Prefer not to answer' }).click();
     await expect(participant.locator('.question-progress')).toContainText('Question 2 of 5');
   } finally { await participantContext.close(); await ctx.close(); }
 });

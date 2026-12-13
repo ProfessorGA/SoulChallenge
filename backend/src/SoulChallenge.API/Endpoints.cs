@@ -49,8 +49,9 @@ public static class Endpoints
         challenges.MapPost("/{id:guid}/revoke-reveal", (Guid id, AdminReports service, CancellationToken ct) => service.Reveal(id, "revoke", null, ct));
 
         var questions = admin.MapGroup("/questions").WithTags("Question bank");
-        questions.MapGet("", (string? search, Category? category, int? page, AdminLibrary service, CancellationToken ct) => service.Questions(search, category, page, ct));
-        questions.MapGet("/{code}", (string code, AdminLibrary service, CancellationToken ct) => service.Question(code, ct));
+        questions.MapGet("", (string? search, Category? category, int? page, string? bankVersion, AdminLibrary service, CancellationToken ct) => service.Questions(search, category, page, bankVersion, ct));
+        questions.MapGet("/preview", (Guid? templateId, int? count, AdminLibrary service, CancellationToken ct) => service.Preview(templateId, count, ct));
+        questions.MapGet("/{code}", (string code, int? version, AdminLibrary service, CancellationToken ct) => service.Question(code, version, ct));
         questions.MapPost("", (QuestionInput dto, AdminLibrary service, CancellationToken ct) => service.SaveQuestion(null, dto, ct));
         questions.MapPut("/{code}", (string code, QuestionInput dto, AdminLibrary service, CancellationToken ct) => service.SaveQuestion(code, dto, ct));
         questions.MapDelete("/{code}", (string code, AdminLibrary service, CancellationToken ct) => service.Retire(code, ct));

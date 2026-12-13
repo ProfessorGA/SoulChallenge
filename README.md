@@ -1,10 +1,14 @@
-# Soul Challenge 1.0.0
+# Soul Challenge 2.0.0
 
 **Discover the person within.** Soul Challenge is a private, invitation-only reflection on character and relationship values. An administrator issues links, follows progress with participant-controlled live sharing, reviews deterministic findings, and can open a time-limited participant view. The standard challenge contains 15 adaptive scenarios with 30 seconds per question.
 
 [Open Soul Challenge](https://soul-challenge.vercel.app/) · [Administrator sign-in](https://soul-challenge.vercel.app/admin/login)
 
 The application uses Angular 21, ASP.NET Core 10, Identity, EF Core, PostgreSQL, SignalR, Chart.js and PDFsharp/MigraDoc. External AI is optional and starts disabled.
+
+The V2 bank contains [all 150 supplied questions and options](database/seed/questions.v2.json) across 15 topics. The standard session mixes six formats, closes with a reflection question, and supports a longer response window. Reports cite the choices behind each observation and show topic and format coverage. The questions are original and unvalidated, and different question sets are not statistically equivalent.
+
+Existing challenges and reports retain the V1 bank and their saved responses. New invitations default to V2. The administrator can choose V1, browse either bank, preview a synthetic sequence and publish new question versions.
 
 ## Start on Windows
 

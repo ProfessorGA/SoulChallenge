@@ -1,18 +1,35 @@
 <div class="page-heading">
   <div><p class="overline">Administrator workspace</p><h1>{{info.title}}</h1><p>{{info.description}}</p></div>
   <div class="actions">
-    @if (page === 'questions') { <a class="button button-primary" routerLink="/admin/question-bank/create"><svg class="icon" [lucideIcon]="icons.Plus" [size]="17" aria-hidden="true"></svg> New question</a> }
+    @if (page === 'questions') {
+      <button class="button button-outline" type="button" (click)="preview()" [disabled]="busy()">Preview V2 sequence</button>
+      <a class="button button-primary" routerLink="/admin/question-bank/create"><svg class="icon" [lucideIcon]="icons.Plus" [size]="17" aria-hidden="true"></svg> New question</a>
+    }
     @if (page === 'templates') { <button class="button button-primary" type="button" (click)="editTemplate()"><svg class="icon" [lucideIcon]="icons.Plus" [size]="17" aria-hidden="true"></svg> New template</button> }
     @if (page !== 'security') { <button class="button button-outline" type="button" (click)="load(result()?.page ?? 1)" [disabled]="loading()"><svg class="icon" [lucideIcon]="icons.RefreshCw" [size]="16" aria-hidden="true"></svg> Refresh</button> }
   </div>
 </div>
 @if (error()) { <p class="notice error" role="alert">{{error()}}</p> }
 @if (message()) { <p class="notice" role="status">{{message()}}</p> }
+@if (selection(); as sample) {
+  <section class="panel stack">
+    <div class="actions"><h2>Sample V2 sequence</h2><button class="button button-outline" type="button" (click)="selection.set(null)">Close preview</button></div>
+    <p class="muted">Preview of the path when every question is skipped. No invitation or participant record is created.</p>
+    <div class="table-wrap"><table><thead><tr><th>Position</th><th>Question</th><th>Format</th><th>Category</th></tr></thead>
+      <tbody>@for (item of sample.positions; track item.code) {
+        <tr><td>{{item.position}}</td><td>{{item.text}}<br><code>{{item.code}} · version {{item.version}}</code></td>
+          <td>{{label(item.type)}}</td><td>{{label(item.category)}}</td></tr>
+      }</tbody>
+    </table></div>
+  </section>
+}
 @if (page === 'questions' || page === 'reports' || page === 'audit') {
   <section class="panel stack library-list">
     @if (page === 'questions') {
       <form class="filterbar" (ngSubmit)="load(1)">
         <label class="field"><span class="sr-only">Search questions</span><input name="search" [(ngModel)]="search" maxlength="100" placeholder="Search question text or code"></label>
+        <label class="field"><span class="sr-only">Question bank version</span><select name="bankVersion" [(ngModel)]="bankVersion" (ngModelChange)="load(1)">
+          <option value="2.0.0">V2 bank</option><option value="1.0.0">V1 bank</option><option value="">All banks</option></select></label>
         <label class="field"><span class="sr-only">Category</span><select name="category" [(ngModel)]="category" (ngModelChange)="load(1)"><option value="">All categories</option>
           @for (item of categories; track item) { <option [value]="item">{{label(item)}}</option> }</select></label>
         <button class="button button-outline" type="submit">Search</button>
@@ -27,7 +44,7 @@
               <tbody>@for (row of view.items; track $index) {
                 @let item = question(row);
                 <tr><td>{{item.definition.text}}<br><code>{{item.code}}</code></td><td>{{label(item.definition.category)}}</td>
-                  <td>{{label(item.definition.type)}}</td><td>{{item.version}}</td><td><span class="badge" [class.good]="item.active">{{item.active ? 'Active' : 'Retired'}}</span></td>
+                  <td>{{label(item.definition.type)}}</td><td>{{item.version}} <small class="muted">· Bank {{item.bankVersion ?? '1.0.0'}}</small></td><td><span class="badge" [class.good]="item.active">{{item.active ? 'Active' : 'Retired'}}</span></td>
                   <td><a [routerLink]="['/admin/question-bank',item.code,'edit']">Edit <svg class="icon" [lucideIcon]="icons.ArrowRight" [size]="13" aria-hidden="true"></svg></a></td></tr>
               }</tbody>
             }
@@ -64,7 +81,10 @@
       <article class="panel template-row"><div><h3>{{row.name}}</h3><p class="muted">{{row.description}}</p>
         <div class="actions"><span class="badge" [class.good]="row.active">{{row.active ? 'Active' : 'Inactive'}}</span>
           @for (value of row.focus; track value) { <span class="badge">{{label(value)}}</span> }</div></div>
-        <button class="button button-outline" type="button" (click)="editTemplate(row)">Edit</button>
+        <div class="actions">
+          @if (row.active) { <button class="button button-outline" type="button" (click)="preview(row.id)" [disabled]="busy()">Preview V2 sequence</button> }
+          <button class="button button-outline" type="button" (click)="editTemplate(row)">Edit</button>
+        </div>
       </article>
     } @empty { @if (loading()) { <div class="skeleton" role="status" aria-label="Loading templates"></div> } }
     @if (showTemplate()) {
@@ -91,7 +111,7 @@
       <label class="field">Default question count<input formControlName="defaultQuestionCount" type="number" min="5" max="25" required></label>
       <label class="field">Default seconds per question<input formControlName="defaultQuestionSeconds" type="number" min="30" max="180" required></label>
       <label class="field">Default reveal duration in seconds<input formControlName="defaultRevealDurationSeconds" type="number" min="15" max="600" required></label>
-      <label class="field">Minimum scored answers per index<input formControlName="minimumIndexResponses" type="number" min="2" max="8" required></label>
+      <label class="field">V1 minimum answers for historical indices<input formControlName="minimumIndexResponses" type="number" min="2" max="8" required></label>
     </div>
     <div class="actions"><button class="button button-primary" type="submit" [disabled]="busy() || settings.invalid">Save defaults</button></div>
   </form>

@@ -53,10 +53,13 @@ public sealed class QuestionSelectionService : IQuestionSelectionService
 
 public static class QuestionRules
 {
-    public static bool Valid(QuestionDefinition? q)
+    public static readonly string[] EvidenceTags = ["OPEN", "PRIV", "IMPACT", "TIMING", "CONTEXT", "DUTY", "FAIR", "CARE", "DIALOG",
+        "BOUND", "AUTON", "REPAIR", "EVID", "REFLECT", "SPACE", "LOYAL", "COMP", "SELF", "SAFETY", "GROWTH", "UNCERTAIN", "YES", "NO", "DEPENDS"];
+
+    public static bool Valid(QuestionDefinition? q, string bankVersion = BankVersions.V1)
     {
         if (q is null || string.IsNullOrWhiteSpace(q.Text) || q.Text.Length > 900 || q.Options is null ||
-            q.Options.Length is < 2 or > 8 || q.Group?.Length > 80 || q.RelatedIds?.Length > 16 ||
+            q.Options.Length is < 2 or > 8 || q.Group?.Length > 80 || q.RelatedIds?.Length > (bankVersion == BankVersions.V2 ? 150 : 16) ||
             !Enum.IsDefined(q.Category) || !Enum.IsDefined(q.Difficulty) || !Enum.IsDefined(q.Type))
             return false;
         if (q.Options.Any(x => x is null || string.IsNullOrWhiteSpace(x.Id) || x.Id.Length > 24 ||
@@ -64,6 +67,7 @@ public static class QuestionRules
             x.Theme.Length > 80 || x.Index is < 0 or > 100 || x.Branch is { } branch && !Enum.IsDefined(branch)))
             return false;
         if (q.Options.Select(x => x.Id).Distinct().Count() != q.Options.Length) return false;
+        if (bankVersion == BankVersions.V2) return ValidV2(q);
         return q.Type switch
         {
             QuestionType.YesNo => q.Options.Length == 2,
@@ -73,6 +77,20 @@ public static class QuestionRules
         };
     }
 
+    private static bool ValidV2(QuestionDefinition q)
+    {
+        if (!AdaptiveQuestionEngine.Categories.Contains(q.Category) || q.Type == QuestionType.Likert ||
+            q.FinalReflection != (q.Type == QuestionType.Reflection) || q.FinalReflection != (q.Category == Category.FinalSelfReflection) ||
+            q.NeutralContext && q.Category != Category.ContextAndConsistency ||
+            q.Themes?.Any(x => string.IsNullOrWhiteSpace(x) || x.Length > 80) == true ||
+            q.Options.Any(x => x.Index.HasValue || x.Branch.HasValue || (x.Exclusive ? x.Tag is not null : !EvidenceTags.Contains(x.Tag))))
+            return false;
+        if (q.Type == QuestionType.MultipleSelection)
+            return q.Options.Count(x => x.Exclusive) == 1 && q.MaxSelections is >= 2 and <= 3 && q.MaxSelections < q.Options.Length;
+        if (q.Options.Any(x => x.Exclusive)) return false;
+        return q.Type != QuestionType.YesNo || q.Options.Select(x => x.Tag).SequenceEqual(["YES", "NO", "DEPENDS"]);
+    }
+
     public static bool ValidAnswer(QuestionDefinition q, string[]? selected)
     {
         if (selected is null || selected.Length != selected.Distinct().Count() ||
@@ -80,7 +98,8 @@ public static class QuestionRules
         return q.Type switch
         {
             QuestionType.PriorityRanking => selected.Length == q.Options.Length,
-            QuestionType.MultipleSelection => selected.Length >= 1 && selected.Length <= q.MaxSelections,
+            QuestionType.MultipleSelection => selected.Length >= 1 && selected.Length <= q.MaxSelections &&
+                (selected.Length == 1 || q.Options.All(o => !o.Exclusive || !selected.Contains(o.Id))),
             _ => selected.Length == 1
         };
     }

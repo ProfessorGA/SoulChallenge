@@ -22,9 +22,11 @@
     <div class="form-grid">
       <label class="field">Participant display name<input formControlName="participantName" maxlength="80" placeholder="e.g. Jamie" required></label>
       <label class="field"><span>Challenge title <small>(optional)</small></span><input formControlName="title" maxlength="120" placeholder="e.g. Shared values reflection"></label>
+      <label class="field full">Question bank<select formControlName="bankVersion"><option value="2.0.0">V2 · Adaptive reflection</option><option value="1.0.0">V1 · Original questions</option></select></label>
       <label class="field full">Questionnaire template<select formControlName="templateId"><option value="">Core reflection (default)</option>
           @for (template of templates(); track template.id) { <option [value]="template.id">{{template.name}}</option> }</select></label>
-      <label class="field">Question count<input formControlName="questionCount" type="number" min="5" max="25" required></label>
+      <label class="field">Question count<input formControlName="questionCount" type="number" min="5" max="25" required>
+        @if (form.controls.bankVersion.value === '2.0.0') { <small>15 uses the standard mix of formats and topics.</small> }</label>
       <label class="field">Seconds per question<input formControlName="questionSeconds" type="number" min="30" max="180" required></label>
       <label class="field">Invitation lifetime in hours<input formControlName="invitationHours" type="number" min="1" max="168" required></label>
       <label class="field">Default result reveal in seconds<input formControlName="revealSeconds" type="number" min="15" max="600" required></label>

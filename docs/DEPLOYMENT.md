@@ -23,6 +23,19 @@ Use **Soul Challenge CI / Build and verify** as a required check where supported
 
 ## Neon
 
+### Upgrade the running V1 service to V2
+
+1. Verify the Neon restore window and the isolated database name. Apply only the additive migration while the original API is live. Run the EF tool with the direct, TLS-verified migration connection in `ConnectionStrings__DefaultConnection`.
+2. Verify the runtime role can access `SelectionHistory`. Deploy the V2 API after its GitHub workflow passes and confirm Render reports the intended commit as live.
+3. Execute the initializer under the migration role to import and verify all 150 V2 definitions. The original API reads all active questions, so publish the V2 seed only after that API has been replaced.
+4. Promote the verified frontend build, verify the authenticated V2 bank and complete a synthetic session. During recovery, keep the additive schema and data in place. A backend rollback must still understand both banks once V2 sessions exist.
+
+```powershell
+dotnet ef database update 20261213095930_AddVersionedV2QuestionBank --project backend/src/SoulChallenge.Infrastructure --startup-project backend/src/SoulChallenge.API --configuration Release
+```
+
+### First provision
+
 1. In the existing project or an isolated permitted project branch, create database `soulchallenge`. Create a migration role that owns the database and a separate least-privilege runtime role. Keep generated credentials in the provider secret store.
 2. Copy a direct Neon endpoint for migration and a pooler endpoint for the runtime. In Npgsql set `Host`, `Database=soulchallenge`, `Username`, `Password`, `SSL Mode=VerifyFull`, and `Maximum Pool Size=12`. Do not add a certificate-trust bypass. [Neon connection pooling](https://neon.com/docs/connect/connection-pooling) · [Npgsql TLS settings](https://www.npgsql.org/doc/security.html)
 3. Run a reviewed one-off migration using the direct connection. The initializer applies migrations, seeds questions and provisions the initial administrator. Use the runtime role for the service.

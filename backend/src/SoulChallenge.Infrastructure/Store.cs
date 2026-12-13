@@ -31,6 +31,7 @@ public sealed class Store(DbContextOptions<Store> options) : IdentityDbContext<A
     public DbSet<Question> Questions => Set<Question>();
     public DbSet<QuestionVersion> Versions => Set<QuestionVersion>();
     public DbSet<ChallengeQuestion> Presented => Set<ChallengeQuestion>();
+    public DbSet<QuestionSelectionHistory> SelectionHistory => Set<QuestionSelectionHistory>();
     public DbSet<AnalysisJob> Jobs => Set<AnalysisJob>();
     public DbSet<AnalysisReport> Reports => Set<AnalysisReport>();
     public DbSet<ReportRevision> ReportRevisions => Set<ReportRevision>();
@@ -57,6 +58,8 @@ public sealed class Store(DbContextOptions<Store> options) : IdentityDbContext<A
         b.Entity<Challenge>(e =>
         {
             e.Property(x => x.Revision).IsConcurrencyToken();
+            e.Property(x => x.BankVersion).HasMaxLength(16).HasDefaultValue(BankVersions.V1);
+            JsonColumn(e.Property(x => x.SelectionPool));
             e.HasIndex(x => x.Status);
             e.HasIndex(x => x.CreatedAt);
             e.HasIndex(x => x.InvitationHash).IsUnique();
@@ -69,7 +72,13 @@ public sealed class Store(DbContextOptions<Store> options) : IdentityDbContext<A
             Parent(e, x => x.ChallengeId);
         });
         b.Entity<ConsentRevision>(e => { e.HasIndex(x => new { x.ChallengeId, x.At }); Parent(e, x => x.ChallengeId); });
-        b.Entity<Question>(e => { e.HasKey(x => x.Code); e.Property(x => x.Code).HasMaxLength(48); });
+        b.Entity<Question>(e =>
+        {
+            e.HasKey(x => x.Code);
+            e.Property(x => x.Code).HasMaxLength(48);
+            e.Property(x => x.BankVersion).HasMaxLength(16).HasDefaultValue(BankVersions.V1);
+            e.HasIndex(x => new { x.BankVersion, x.Active });
+        });
         b.Entity<QuestionVersion>(e =>
         {
             e.HasKey(x => new { x.QuestionCode, x.Version });
@@ -81,6 +90,17 @@ public sealed class Store(DbContextOptions<Store> options) : IdentityDbContext<A
             e.HasIndex(x => new { x.ChallengeId, x.Position }).IsUnique();
             e.HasIndex(x => new { x.Status, x.Deadline });
             JsonColumn(e.Property(x => x.Snapshot));
+            Parent(e, x => x.ChallengeId);
+        });
+        b.Entity<QuestionSelectionHistory>(e =>
+        {
+            e.HasKey(x => x.ChallengeId);
+            e.Property(x => x.BankVersion).HasMaxLength(16);
+            e.Property(x => x.ReservationKey).HasMaxLength(64);
+            e.Property(x => x.SequenceFingerprint).HasMaxLength(64);
+            e.Property(x => x.SetFingerprint).HasMaxLength(64);
+            e.HasIndex(x => x.ReservationKey).IsUnique();
+            e.HasIndex(x => new { x.BankVersion, x.CompletedAt });
             Parent(e, x => x.ChallengeId);
         });
         b.Entity<AnalysisJob>(e =>

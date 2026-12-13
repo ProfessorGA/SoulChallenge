@@ -30,6 +30,10 @@
   <section class="panel stack"><h2>Completion</h2>
     <div class="completion-stats"><div><strong>{{details() ? details()!.completionRate.toFixed(0) + '%' : '—'}}</strong><span>Submission rate</span></div>
     <div><strong>{{details()?.averageSeconds == null ? '—' : (details()!.averageSeconds! / 60).toFixed(1) + ' min'}}</strong><span>Average completion time</span></div></div>
+    @if (details()?.banks?.length) {
+      <h3>Challenges by question bank</h3>
+      <ul class="legend">@for (bank of details()?.banks; track bank.bankVersion) { <li>Bank {{bank.bankVersion}} <b>{{bank.count}}</b></li> }</ul>
+    }
   </section>
 </div>
 <section class="panel stack"><div class="actions recent-heading"><h2>Recent challenges</h2><a class="text-link" routerLink="/admin/challenges">View all challenges →</a></div><sc-challenge-table [reload]="reload()" [compact]="true" /></section>

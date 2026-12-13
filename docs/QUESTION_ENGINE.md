@@ -1,9 +1,18 @@
 # Question engine
 
-The built-in bank seeds 104 original scenarios across 13 categories and six response formats. See [questions.json](../database/seed/questions.json) for the actual definitions, answer options and interpretation mappings.
+The [V2 bank](../database/seed/questions.v2.json) contains 150 supplied prompts, 10 per category. Options have stable IDs. The exclusive “None of these” option carries no evidence tag. The initializer validates the source definitions, inserts missing immutable version 1 rows, and checks the imported definitions against the source. The [V1 bank](../database/seed/questions.json) remains available for V1 challenges.
 
-On each presentation the server ranks active definitions by question phase, coverage so far, adaptive branch and related references, template focus and a seeded SHA-256 key. Standard positions 1–4 favour distinct introductory categories, 5–10 look for trade-offs at intermediate difficulty, 11–13 favour complex ones, 14 favours a related context, and 15 favours a reflection candidate. The tie-breaker and option shuffling are stable for the same inputs. Rating and binary response order remains stable.
+| Standard format | Positions |
+| --- | ---: |
+| Situational judgement | 6 |
+| Single choice | 3 |
+| Multiple selection | 2 |
+| Yes, no or depends | 2 |
+| Priority ranking | 1 |
+| Reflection | 1 |
 
-A presentation retains the versioned definition, ordered options, server presentation time and deadline. Confirmed answer IDs are checked against that version and position. Changing the bank affects eligible future selections. Questions and options shown to participants omit branch rules, indices and future choices.
+Positions 1–4 cover two distinct general topics and two distinct relationship topics. Positions 5–8 can follow the most recent confirmed priorities. Positions 9–12 broaden coverage. Positions 13–14 include one context question, with preference for related answered topics and neutral choices when needed. Position 15 is the reflection. The solver checks each choice against the remaining formats and a neutral context path. It ensures at least 10 distinct categories, four from each main group and at most two questions per category. Skip and timeout responses follow neutral branches. Custom lengths from 5–25 keep the category cap and closing context and reflection, with flexible format counts. A bank that cannot satisfy these rules returns a configuration error.
 
-A standard session uses 15 positions at 30 seconds each. Administrator settings and participant timing accommodations support extended windows. Timeout changes coverage and presents the next scenario. Selected but unconfirmed responses stay in browser memory until the participant confirms.
+At start, the server pins the V2 question versions and template focus and stores a random 256-bit seed. HMAC-SHA256 determines tie-breaking and shuffled option order. Binary stance and reflection options keep their authored order, and “None of these” remains at the end. The sampler considers question usage in the latest 100 submitted V2 sessions. The final selection reserves a sorted-set fingerprint transactionally and records the sequence fingerprint. Already presented questions remain fixed. If up to 32 final choices are exhausted, the engine records a reused set with a distinct reservation key so the session can finish.
+
+The server persists the presentation time, original deadline, ordered option snapshot and confirmed answer IDs. Retries and reconnections restore the current question and deadline. Participants can use a longer response window and skip any question. Their API returns only the current prompt and public choices. The static seed can be read in this public repository.
