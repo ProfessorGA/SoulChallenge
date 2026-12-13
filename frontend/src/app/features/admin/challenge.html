@@ -1,0 +1,83 @@
+<div class="page-heading">
+  <div><p class="overline"><svg class="icon" [lucideIcon]="liveMode ? icons.Radio : icons.Activity" [size]="16" aria-hidden="true"></svg> {{liveMode ? 'Live monitoring' : 'Challenge details'}}</p>
+    <h1>{{details()?.challenge?.participantName || 'Challenge'}}</h1>
+    <p>{{details()?.challenge?.title || (liveMode ? 'Monitor progress and participant permissions.' : 'Manage the invitation, report, and participant data.')}}</p></div>
+  <div class="actions">
+    <a class="button button-outline" routerLink="/admin/challenges"><svg class="icon" [lucideIcon]="icons.ArrowLeft" [size]="16" aria-hidden="true"></svg> Challenges</a>
+    <button class="button button-outline" type="button" (click)="load()"><svg class="icon" [lucideIcon]="icons.RefreshCw" [size]="16" aria-hidden="true"></svg> Refresh</button>
+  </div>
+</div>
+@if (error()) { <p class="notice error" role="alert">{{error()}}</p> }
+@if (message()) { <p class="notice" role="status">{{message()}}</p> }
+@if (details(); as data) {
+  @let c = data.challenge;
+  <div class="details-grid">
+    <section class="panel stack">
+      <div class="actions"><h2>Session</h2><span class="badge" [class.good]="c.online">{{c.online ? 'Online' : 'Offline'}}</span><span class="badge">{{label(c.status)}}</span></div>
+      <div class="detail-stats">
+        <div><strong>{{data.progress.presented}} / {{c.questionCount}}</strong><span>Question position</span></div>
+        <div><strong>{{((data.progress.answered + data.progress.skipped + data.progress.timedOut) / c.questionCount * 100).toFixed(0)}}%</strong><span>Progress</span></div>
+        <div><strong>{{data.currentDeadline ? time() + 's' : '—'}}</strong><span>Current countdown</span></div>
+        <div><strong>{{elapsed()}}s</strong><span>Elapsed time</span></div>
+        <div><strong>{{data.progress.answered}}</strong><span>Answered</span></div>
+        <div><strong>{{data.progress.skipped}}</strong><span>Skipped</span></div>
+        <div><strong>{{data.progress.timedOut}}</strong><span>Timed out</span></div>
+      </div>
+      <p class="muted small">ID <code>{{c.id}}</code><br>Last activity {{c.lastActivity | date:'medium'}} · Last seen {{c.lastSeen ? (c.lastSeen | date:'medium') : '—'}}</p>
+    </section>
+    <section class="panel stack">
+      <h2>Access and consent</h2>
+      <p class="muted">Consent {{data.consent?.participate ? 'accepted' : 'pending or withdrawn'}}<br>Live answers {{data.consent?.live ? 'enabled' : 'disabled'}}<br>Optional AI {{data.consent?.ai ? 'allowed' : 'declined'}}</p>
+      <p class="muted">Invitation expiration {{c.invitationExpiresAt | date:'medium'}}<br>Report status {{label(c.reportStatus)}}<br>Result access {{data.reveal.active ? 'open until ' + (data.reveal.expiresAt | date:'mediumTime') : 'private'}}</p>
+      @if (c.deletionRequested) { <div class="notice caution">The participant has requested permanent deletion.</div> }
+      <div class="actions">
+        @if (liveMode) { <a class="button button-outline" [routerLink]="['/admin/challenges',id]">Challenge details</a> }
+        @else { <a class="button button-outline" [routerLink]="['/admin/challenges',id,'live']">Live dashboard</a> }
+        @if (c.submittedAt) { <a class="button button-primary" [routerLink]="['/admin/challenges',id,'report']"><svg class="icon" [lucideIcon]="icons.FileText" [size]="16" aria-hidden="true"></svg> Open report</a> }
+        @if (c.status === 'Completed' && c.reportStatus === 'ApprovedForReveal' && !c.deletionRequested) {
+          <a class="button button-outline" [routerLink]="['/admin/challenges',id,'report']" fragment="result-access">Reveal results</a>
+        }
+        @if (data.reveal.active) { <button class="button button-danger" type="button" (click)="action('revoke-reveal')" [disabled]="busy()">Revoke result access</button> }
+      </div>
+    </section>
+    @if (liveMode) {
+      <section class="panel stack wide">
+        <div class="actions"><h2>Live responses</h2><span class="badge" [class.good]="online()">{{online() ? 'Live updates' : 'Periodic sync'}}</span></div>
+        @if (!data.consent?.live) { <p class="notice"><svg class="icon" [lucideIcon]="icons.ShieldCheck" [size]="16" aria-hidden="true"></svg> Live answer sharing is disabled by the participant.</p> }
+        @else if (!data.answers.length) { <div class="empty"><img src="/assets/emblem.svg" alt=""><p>Waiting for the participant to start.</p></div> }
+        @else {
+          @for (answer of data.answers; track answer.id) {
+            <article class="live-answer"><span class="badge">{{answer.position}} · {{label(answer.category)}} · {{label(answer.status)}}</span>
+              <p>{{answer.text}}</p>
+              @if (answer.answer.length) { <strong>{{answer.answer.join(' / ')}}</strong> }
+            </article>
+          }
+        }
+      </section>
+    }
+    <section class="panel stack wide"><h2>Manage challenge</h2>
+      @if (invite()) { <label class="field">Invitation link<input [value]="invite()" readonly></label> }
+      <div class="actions">
+        @if (invite()) { <button class="button button-outline" type="button" (click)="copy()"><svg class="icon" [lucideIcon]="icons.Clipboard" [size]="16" aria-hidden="true"></svg> Copy invitation link</button> }
+        @if (c.status === 'WaitingForParticipant' || c.status === 'Expired') {
+          <button class="button button-outline" type="button" (click)="confirm.showModal(); pending.value = 'invite'" [disabled]="busy()">Issue new invitation</button>
+        }
+        @if (c.status === 'WaitingForParticipant') { <button class="button button-outline" type="button" (click)="confirm.showModal(); pending.value = 'expire'" [disabled]="busy()">Expire invitation</button> }
+        @if (c.status === 'WaitingForParticipant' || c.status === 'Joined' || c.status === 'ConsentAccepted' || c.status === 'InProgress') {
+          <button class="button button-danger" type="button" (click)="confirm.showModal(); pending.value = 'cancel'" [disabled]="busy()">Cancel challenge</button>
+        }
+        @if (c.status === 'Completed' || c.status === 'Cancelled' || c.status === 'Expired' || c.status === 'Withdrawn') {
+          <button class="button button-outline" type="button" (click)="confirm.showModal(); pending.value = 'archive'" [disabled]="busy()">Archive challenge</button>
+        }
+        <button class="button button-danger" type="button" (click)="confirm.showModal(); pending.value = 'delete'" [disabled]="busy()">Delete challenge</button>
+      </div>
+      <dialog #confirm aria-labelledby="confirm-title"><div class="stack">
+        <input type="hidden" #pending>
+        <h2 id="confirm-title">Confirm challenge action</h2>
+        <p class="muted">Issuing an invitation replaces the previous link. Permanent deletion removes challenge data and associated reports.</p>
+        <div class="actions"><button class="button button-outline" type="button" (click)="confirm.close()">Go back</button>
+        <button class="button button-danger" type="button" (click)="confirm.close(); action(pending.value)">Confirm action</button></div>
+      </div></dialog>
+    </section>
+  </div>
+} @else if (!error()) { <div class="skeleton" role="status" aria-label="Loading challenge"></div> }

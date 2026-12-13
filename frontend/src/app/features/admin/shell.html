@@ -1,0 +1,29 @@
+<a class="skip-link" href="#workspace">Skip to workspace</a>
+<div class="admin-layout">
+  @if (open()) { <button class="menu-scrim" type="button" aria-label="Close sidebar" (click)="open.set(false)"></button> }
+  <aside class="admin-sidebar" [class.visible]="open()" [cdkTrapFocus]="open()" [cdkTrapFocusAutoCapture]="open()" (keydown.escape)="open.set(false)">
+    <div class="side-brand"><sc-brand /><button class="button button-plain mobile-menu" type="button" (click)="open.set(false)" aria-label="Close sidebar"><svg class="icon" [lucideIcon]="icons.X" [size]="20" aria-hidden="true"></svg></button></div>
+    <a class="button button-primary create-side" routerLink="/admin/challenges/create" (click)="open.set(false)"><svg class="icon" [lucideIcon]="icons.Plus" [size]="18" aria-hidden="true"></svg> Create challenge</a>
+    <nav aria-label="Workspace" class="side-links">
+      <p>WORKSPACE</p>
+      @for (item of management; track item.path) {
+        <a [routerLink]="['/admin', item.path]" routerLinkActive="active" ariaCurrentWhenActive="page" (click)="open.set(false)"><svg class="icon" [lucideIcon]="item.icon" [size]="18" aria-hidden="true"></svg>{{item.title}}</a>
+      }
+      <p>CONFIGURATION</p>
+      @for (item of configuration; track item.path) {
+        <a [routerLink]="['/admin', item.path]" routerLinkActive="active" ariaCurrentWhenActive="page" (click)="open.set(false)"><svg class="icon" [lucideIcon]="item.icon" [size]="18" aria-hidden="true"></svg>{{item.title}}</a>
+      }
+    </nav>
+    <div class="side-bottom"><button class="button button-plain" type="button" (click)="logout()"><svg class="icon" [lucideIcon]="icons.LogOut" [size]="17" aria-hidden="true"></svg> Sign out</button></div>
+  </aside>
+  <div class="admin-content">
+    <header class="admin-top">
+      <div class="actions"><button class="button button-outline mobile-menu" type="button" (click)="open.set(true)" aria-label="Open sidebar"><svg class="icon" [lucideIcon]="icons.Menu" [size]="20" aria-hidden="true"></svg></button><span>Administrator workspace</span></div>
+      <div class="account"><span>{{api.username().slice(0,2).toUpperCase()}}</span><strong>{{api.username()}}</strong></div>
+    </header>
+    <main class="workspace" id="workspace">
+      @if (error()) { <p class="notice error" role="alert">{{error()}}</p> }
+      <router-outlet />
+    </main>
+  </div>
+</div>

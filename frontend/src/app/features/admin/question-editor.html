@@ -1,0 +1,40 @@
+<div class="page-heading"><div><p class="overline">Question bank</p><h1>{{id ? 'Edit question' : 'New question'}}</h1>
+  <p>{{id ? 'Saving creates a new version for future presentations.' : 'Write a balanced hypothetical scenario with plausible alternatives.'}}</p></div>
+  <a class="button button-outline" routerLink="/admin/question-bank"><svg class="icon" [lucideIcon]="icons.ArrowLeft" [size]="16" aria-hidden="true"></svg> Question bank</a></div>
+@if (error()) { <p class="notice error" role="alert">{{error()}}</p> }
+@if (!id || row()) {
+  <form class="panel stack editor" [formGroup]="form" (ngSubmit)="save()">
+    <div class="form-grid">
+      <label class="field"><span>Question code <small>{{id ? '' : '(optional)'}}</small></span><input formControlName="code" maxlength="48" [readOnly]="!!id"></label>
+      @if (row(); as q) { <div><span class="badge">Current version {{q.version}}</span><p class="muted">History {{q.versions?.join(', ')}}</p></div> }
+      <label class="field full">Scenario<textarea formControlName="text" maxlength="900" required></textarea></label>
+      <label class="field">Category<select formControlName="category">@for (value of categories; track value) { <option [value]="value">{{label(value)}}</option> }</select></label>
+      <label class="field">Question type<select formControlName="type">@for (value of types; track value) { <option [value]="value">{{label(value)}}</option> }</select></label>
+      <label class="field">Difficulty<select formControlName="difficulty">@for (value of difficulties; track value) { <option [value]="value">{{label(value)}}</option> }</select></label>
+      @if (form.controls.type.value === 'MultipleSelection') { <label class="field">Maximum selections<input formControlName="maxSelections" type="number" min="2" max="8"></label> }
+      <label class="field">Consistency group<input formControlName="group" maxlength="80"></label>
+      <label class="field full">Related question codes, separated by commas<input formControlName="related"></label>
+    </div>
+    <div class="actions option-heading"><h2>Answer options</h2><button type="button" class="button button-outline" (click)="add()" [disabled]="options.length >= 8"><svg class="icon" [lucideIcon]="icons.Plus" [size]="16" aria-hidden="true"></svg> Add option</button></div>
+    <div formArrayName="options" class="options-editor">
+      @for (item of options.controls; track item; let i = $index) {
+        <fieldset class="option-editor form-grid" [formGroupName]="i">
+          <legend>Option {{i+1}}</legend>
+          <label class="field">Display text<input formControlName="text" maxlength="280" required></label>
+          <label class="field">Interpretation theme<input formControlName="theme" maxlength="80" required></label>
+          <label class="field">Questionnaire index, optional<input formControlName="index" type="number" min="0" max="100"></label>
+          <label class="field">Adaptive branch category<select formControlName="branch"><option [ngValue]="null">None</option>
+            @for (value of categories; track value) { <option [ngValue]="value">{{label(value)}}</option> }</select></label>
+          <div><button class="button button-plain" type="button" (click)="remove(i)" [disabled]="options.length <= 2"><svg class="icon" [lucideIcon]="icons.Trash2" [size]="15" aria-hidden="true"></svg> Remove option</button></div>
+        </fieldset>
+      }
+    </div>
+    <div class="actions"><label class="check"><input type="checkbox" formControlName="active"> Active in bank</label>
+      <label class="check"><input type="checkbox" formControlName="finalReflection"> Eligible as a final reflection</label></div>
+    <div class="actions"><button class="button button-primary" type="submit" [disabled]="form.invalid || busy()">Save question</button>
+      @if (row()?.active) { <button class="button button-danger" type="button" (click)="retireDialog.showModal()">Retire question</button> }</div>
+  </form>
+  <dialog #retireDialog aria-labelledby="retire-title"><div class="stack"><h2 id="retire-title">Retire this question?</h2><p class="muted">Future assessments will skip it. Past presentations retain their snapshots.</p>
+    <div class="actions"><button class="button button-outline" type="button" (click)="retireDialog.close()">Back</button>
+    <button class="button button-danger" type="button" (click)="retireDialog.close(); retire()" [disabled]="busy()">Confirm retirement</button></div></div></dialog>
+} @else if (!error()) { <div class="skeleton" role="status" aria-label="Loading question"></div> }

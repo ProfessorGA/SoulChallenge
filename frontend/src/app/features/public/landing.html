@@ -1,0 +1,50 @@
+<a class="skip-link" href="#main">Skip to content</a>
+<header class="public-header">
+  <div class="public-inner">
+    <sc-brand />
+    <nav aria-label="Main navigation">
+      <a href="#how-it-works">How it works</a>
+      <a routerLink="/privacy">Privacy</a>
+    </nav>
+    <a class="button button-outline login-link" routerLink="/admin/login"><svg class="icon" [lucideIcon]="icons.LockKeyhole" [size]="15" aria-hidden="true"></svg> Admin login <svg class="icon login-arrow" [lucideIcon]="icons.ArrowRight" [size]="16" aria-hidden="true"></svg></a>
+  </div>
+</header>
+<main id="main">
+  <section class="hero">
+    <div class="hero-grid" aria-hidden="true"></div>
+    <div class="hero-inner">
+      <div class="hero-copy">
+        <p class="overline"><span class="beacon"></span> An invitation-only reflection</p>
+        <h1 aria-label="Soul Challenge"><span>SOUL</span><span>CHALLENGE<span class="hero-period">.</span></span></h1>
+        <p class="hero-tagline">Discover the person within.</p>
+        <p class="hero-description">Every decision reflects a perspective. Explore the values that shape how you think, respond, and connect with others.</p>
+        <div class="hero-actions">
+          <a class="button button-primary" href="#how-it-works">Explore the experience <svg class="icon" [lucideIcon]="icons.ArrowDown" [size]="17" aria-hidden="true"></svg></a>
+          <a class="text-link" routerLink="/privacy">Your privacy <svg class="icon" [lucideIcon]="icons.ArrowRight" [size]="16" aria-hidden="true"></svg></a>
+        </div>
+      </div>
+      <figure class="hero-art" aria-hidden="true">
+        <img src="/assets/field.svg" alt="" width="850" height="850" fetchpriority="high">
+      </figure>
+      <div class="hero-bottom"><span><i></i> PRIVATE BY DESIGN</span><a href="#how-it-works" aria-label="Scroll to How it works"><svg class="icon" [lucideIcon]="icons.ArrowDownRight" [size]="20" aria-hidden="true"></svg></a></div>
+    </div>
+  </section>
+  <section class="how public-inner" id="how-it-works">
+    <div class="how-intro">
+      <p class="overline"><span class="short-line"></span> How it works</p>
+      <h2>Reflection in three steps.</h2>
+      <p>Fifteen adaptive scenarios. A chance to pause and consider what matters to you.</p>
+    </div>
+    <div class="step-grid">
+      @for (step of steps; track step.title) {
+        <article><div class="step-icon"><svg class="icon" [lucideIcon]="step.icon" [size]="22" aria-hidden="true"></svg></div><h3>{{step.title}}</h3><p>{{step.text}}</p></article>
+      }
+    </div>
+  </section>
+  <section class="privacy-band public-inner">
+    <svg class="icon" [lucideIcon]="icons.ShieldCheck" [size]="26" aria-hidden="true"></svg>
+    <div><h2>Your choices stay private.</h2><p>Submitted choices are available to your administrator with consent. Live sharing and external AI processing are optional.</p></div>
+    <a class="button button-outline" routerLink="/privacy">Read the privacy notice <svg class="icon" [lucideIcon]="icons.ArrowRight" [size]="16" aria-hidden="true"></svg></a>
+  </section>
+</main>
+<footer class="public-footer"><div class="public-inner"><sc-brand /><span>© Soul Challenge</span><nav aria-label="Footer"><a routerLink="/privacy">Privacy</a><a routerLink="/terms">Terms</a><a routerLink="/help">Help</a></nav></div></footer>

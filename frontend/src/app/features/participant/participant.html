@@ -1,0 +1,156 @@
+<header class="public-header session-header">
+  <div class="public-inner">
+    <sc-brand />
+    @if (state()) {
+      <span class="badge" [class.good]="live()" role="status"><span class="beacon" [class.dim]="!live()"></span>{{live() ? 'Live connection' : connected() ? 'Periodic sync' : 'Reconnecting'}}</span>
+    }
+  </div>
+</header>
+<main class="participant-main" id="main">
+  @if (loading()) {
+    <div class="panel empty loading" role="status"><img class="loading-mark" src="/assets/emblem.svg" alt=""><h1>Establishing a secure connection</h1><p>This may take a moment.</p></div>
+  } @else if (state(); as s) {
+    @if (error()) { <p class="notice error" role="alert">{{error()}}</p> }
+    @if (flash()) { <p class="notice" role="status">{{flash()}}</p> }
+    @if (results(); as visible) {
+      <section class="panel question-card stack">
+        <div class="actions result-header"><p class="overline"><svg class="icon" [lucideIcon]="icons.Eye" [size]="18" aria-hidden="true"></svg> Temporary result access</p><span class="badge warn" aria-label="Seconds remaining">{{expiration()}}s remaining</span></div>
+        <h1>Your reflection results</h1>
+        <p class="muted">{{visible.limitation}}</p>
+        <h2>Response coverage</h2>
+        <div class="result-metrics">
+          @for (dimension of visible.dimensions; track dimension.category) {
+            @if (dimension.presented) { <div><b>{{label(dimension.category)}}</b><span>{{dimension.answered}} of {{dimension.presented}} answered</span><small>{{dimension.index === null ? 'Insufficient responses for interpretation.' : 'Questionnaire index ' + dimension.index + ' / 100'}}</small></div> }
+          }
+        </div>
+        <h2>Reflection findings</h2>
+        @for (item of visible.observations; track $index) { <article class="observation"><p>{{item.interpretation}}</p><div class="muted small">{{item.limitation}} · {{item.evidenceReferences.join(', ')}}</div></article> }
+        @if (visible.comparisons.length) {
+          <h2>Contextual comparisons</h2>
+          @for (item of visible.comparisons; track $index) { <article class="observation"><p>{{item.interpretation}}</p><div class="muted small">{{item.reflectionTopic}}</div></article> }
+        }
+      </section>
+    } @else if (done()) {
+      <section class="completion panel">
+        <img src="/assets/field.svg" width="285" height="285" alt="">
+        <p class="overline"><svg class="icon" [lucideIcon]="icons.CheckCircle2" [size]="17" aria-hidden="true"></svg> Reflection submitted</p>
+        <h1>SOUL CHALLENGE<br>COMPLETED</h1>
+        <p>Your challenge has ended. Your soul's story is still being written.</p>
+        <p class="muted">Thank you for completing Soul Challenge.</p>
+        <div class="actions"><a class="button button-outline" routerLink="/">Return home <svg class="icon" [lucideIcon]="icons.ArrowRight" [size]="16" aria-hidden="true"></svg></a></div>
+      </section>
+    } @else if (ended()) {
+      <section class="panel empty">
+        <img src="/assets/emblem.svg" alt=""><h1>Challenge closed</h1>
+        <p>{{s.status === 'Withdrawn' ? 'Your participation was withdrawn.' : 'This challenge is no longer open.'}}</p>
+        <a class="button button-outline" routerLink="/">Return home</a>
+      </section>
+    } @else if (!s.consent?.participate) {
+      <section class="panel question-card stack">
+        <p class="overline"><svg class="icon" [lucideIcon]="icons.ShieldCheck" [size]="17" aria-hidden="true"></svg> Your invitation</p>
+        <h1>Welcome to Soul Challenge</h1>
+        <p class="lead">Hello, {{s.participantName}}. You’ll see {{s.questionCount}} scenarios with {{s.questionSeconds}} seconds per question. You can request more time before starting.</p>
+        <p class="muted">You can skip a question or withdraw before submitting. This is a reflection on hypothetical situations. Read the <a class="text-link" routerLink="/privacy" target="_blank" rel="noopener">privacy notice</a> for how we keep and delete records.</p>
+        <form class="stack" [formGroup]="required" (ngSubmit)="saveConsent()">
+          <fieldset><legend>Required consent</legend>
+            <label class="check"><input type="checkbox" formControlName="adult"><span>I am 18 years of age or older.</span></label>
+            <label class="check"><input type="checkbox" formControlName="participate"><span>I freely consent to participate.</span></label>
+            <label class="check"><input type="checkbox" formControlName="shareSubmitted"><span>I consent to administrator access to my submitted answers.</span></label>
+          </fieldset>
+          <fieldset><legend>Optional permissions</legend>
+            <label class="check"><input type="checkbox" formControlName="live"><span>Share confirmed answers live <small>The administrator can see your choices during the assessment.</small></span></label>
+            <label class="check"><input type="checkbox" formControlName="ai"><span>Allow external AI processing <small>If enabled by this installation, external processing uses anonymous response coverage.</small></span></label>
+          </fieldset>
+          <div class="actions"><button class="button button-primary" type="submit" [disabled]="required.invalid || busy()">Continue <svg class="icon" [lucideIcon]="icons.ArrowRight" [size]="17" aria-hidden="true"></svg></button></div>
+        </form>
+      </section>
+    } @else if (s.status === 'ConsentAccepted') {
+      <section class="panel question-card stack">
+        <p class="overline"><svg class="icon" [lucideIcon]="icons.Clock3" [size]="17" aria-hidden="true"></svg> Before you begin</p>
+        <h1>Ready to reflect?</h1>
+        <p class="lead">You’ll see one scenario at a time. Confirm your choice before the timer reaches zero, or choose Skip to continue.</p>
+        <label class="field">Time per question
+          <select [formControl]="accommodation"><option [ngValue]="0">{{s.questionSeconds}} seconds (standard for this invitation)</option>
+            @for (seconds of [60, 90, 120, 180]; track seconds) { @if (seconds > s.questionSeconds) { <option [ngValue]="seconds">{{seconds}} seconds</option> } }
+          </select>
+        </label>
+        <div class="actions"><button class="button button-primary" type="button" (click)="perform('start', {accommodationSeconds: accommodation.value || null})" [disabled]="busy()">Start challenge <svg class="icon" [lucideIcon]="icons.ArrowRight" [size]="17" aria-hidden="true"></svg></button></div>
+      </section>
+    } @else if (s.question; as q) {
+      <div class="question-progress"><span>Question <strong>{{q.position}}</strong> of {{s.questionCount}}</span>
+        <div class="progress-track"><span [style.width.%]="q.position / s.questionCount * 100"></span></div>
+        @if (s.consent?.live) { <span class="badge good">Live sharing on</span> }
+      </div>
+      <section class="panel question-card stack" [attr.data-question-id]="q.id">
+        <div class="actions question-meta"><p class="overline">{{label(q.type)}}</p>
+          <div class="timer" [class.alert]="questionTime() <= 5" [class.mid]="questionTime() > 5 && questionTime() <= s.questionSeconds / 2"
+            [style.--fraction]="questionTime() / s.questionSeconds * 100 + '%'" role="timer" [attr.aria-label]="questionTime() + ' seconds remaining'"><span>{{questionTime()}}</span></div>
+        </div>
+        <h1 class="question-title">{{q.text}}</h1>
+        @if (q.type === 'PriorityRanking') {
+          <p class="muted">Use the arrows to rank your priorities, with the highest priority first.</p>
+          <ol class="choices ranking">
+            @for (option of rankOptions(); track option.id; let i = $index) {
+              <li><b class="option-key">{{i + 1}}</b><span>{{option.text}}</span><div class="actions">
+                <button class="button button-outline" type="button" [disabled]="i === 0" [attr.aria-label]="'Move ' + option.text + ' up'" (click)="reorder(i, -1)"><svg class="icon" [lucideIcon]="icons.ArrowUp" [size]="16" aria-hidden="true"></svg></button>
+                <button class="button button-outline" type="button" [disabled]="i === selected().length - 1" [attr.aria-label]="'Move ' + option.text + ' down'" (click)="reorder(i, 1)"><svg class="icon" [lucideIcon]="icons.ArrowDown" [size]="16" aria-hidden="true"></svg></button>
+              </div></li>
+            }
+          </ol>
+        } @else {
+          <fieldset class="choices"><legend class="muted">{{q.type === 'MultipleSelection' ? 'Select up to ' + q.maxSelections : 'Choose one response'}}</legend>
+          @for (option of q.options; track option.id) {
+            <label class="answer-choice" [class.chosen]="selected().includes(option.id)">
+              <input [type]="q.type === 'MultipleSelection' ? 'checkbox' : 'radio'" name="answer" [checked]="selected().includes(option.id)"
+                [disabled]="q.type === 'MultipleSelection' && selected().length === q.maxSelections && !selected().includes(option.id)"
+                (change)="toggleOption(q, option.id)">
+              <span>{{option.text}}</span>
+            </label>
+          }
+          </fieldset>
+        }
+        <div class="actions question-actions">
+          <button class="button button-plain" type="button" (click)="perform('skip', {questionId: q.id})" [disabled]="busy() || !questionTime()">Skip question</button>
+          <button class="button button-primary" type="button" (click)="perform('answer', {questionId: q.id, optionIds: selected()})" [disabled]="busy() || !questionTime() || !selectedValid()">Next <svg class="icon" [lucideIcon]="icons.ArrowRight" [size]="17" aria-hidden="true"></svg></button>
+        </div>
+      </section>
+    } @else {
+      <section class="panel question-card stack">
+        <p class="overline"><svg class="icon" [lucideIcon]="icons.CheckCircle2" [size]="17" aria-hidden="true"></svg> Review your progress</p>
+        <h1>Ready to submit?</h1><p class="muted">Submission shares your confirmed answers with the administrator and locks your responses.</p>
+        <div class="summary-grid"><div><strong>{{s.questionCount}}</strong>Total</div><div><strong>{{s.progress.answered}}</strong>Answered</div><div><strong>{{s.progress.skipped}}</strong>Skipped</div><div><strong>{{s.progress.timedOut}}</strong>Timed out</div></div>
+        <div class="actions"><button class="button button-primary" type="button" (click)="perform('submit')" [disabled]="busy()">Submit Soul Challenge <svg class="icon" [lucideIcon]="icons.ArrowRight" [size]="17" aria-hidden="true"></svg></button></div>
+      </section>
+    }
+    <div class="session-tools actions">
+      @if (s.consent?.participate && !ended()) { <button class="button button-plain" type="button" (click)="openPrefs()">Sharing preferences</button> }
+      @if (!done() && !ended()) { <button class="button button-plain" type="button" (click)="exitOpen.set(!exitOpen())">Exit challenge</button> }
+      @if (s.deletionRequested) { <span class="badge warn">Deletion requested</span> }
+      @else { <button class="button button-plain" type="button" (click)="deleteDialog.showModal()">Request data deletion</button> }
+      <a class="text-link" routerLink="/help" target="_blank" rel="noopener">Help</a>
+    </div>
+    <dialog #deleteDialog aria-labelledby="delete-title"><div class="stack"><h2 id="delete-title">Request deletion?</h2>
+      <p class="muted">The administrator will receive your request to delete your challenge data. Any current result access will close.</p>
+      <div class="actions"><button class="button button-outline" type="button" (click)="deleteDialog.close()">Back</button>
+      <button class="button button-danger" type="button" (click)="deleteDialog.close(); perform('deletion-request')" [disabled]="busy()">Confirm deletion request</button></div>
+    </div></dialog>
+    @if (prefsOpen()) {
+      <form class="panel stack" [formGroup]="prefs" (ngSubmit)="perform('preferences', prefs.getRawValue())">
+        <h2>Sharing preferences</h2>
+        @if (!done()) { <label class="check"><input type="checkbox" formControlName="live"> Share confirmed answers live</label> }
+        <label class="check"><input type="checkbox" formControlName="ai" [attr.aria-disabled]="done() && !s.consent?.ai ? 'true' : null"> Allow external AI processing</label>
+        <div class="actions"><button class="button button-primary" [disabled]="busy()" type="submit">Save preferences</button><button class="button button-outline" type="button" (click)="prefsOpen.set(false)">Close</button></div>
+      </form>
+    }
+    @if (exitOpen()) {
+      <section class="panel stack"><h2>Exit this challenge?</h2><p class="muted">Withdrawing ends your participation and clears your unsubmitted answers.</p>
+        <div class="actions"><button class="button button-outline" type="button" (click)="exitOpen.set(false)">Stay in challenge</button><button class="button button-danger" type="button" (click)="perform('withdraw')" [disabled]="busy()">Withdraw participation</button></div>
+      </section>
+    }
+  } @else {
+    <section class="panel empty"><img src="/assets/emblem.svg" alt=""><h1>Invitation unavailable</h1><p>{{error() || 'Open the private invitation link shared by your administrator.'}}</p>
+      <div class="actions"><button class="button button-outline" type="button" (click)="enter()">Try again</button><a class="button button-plain" routerLink="/help">Get help</a></div>
+    </section>
+  }
+</main>
+<footer class="public-footer"><div class="public-inner"><span>© Soul Challenge</span><nav aria-label="Footer"><a routerLink="/privacy">Privacy</a><a routerLink="/terms">Terms</a></nav></div></footer>

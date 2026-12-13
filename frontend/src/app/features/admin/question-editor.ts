@@ -1,0 +1,85 @@
+import { Component, inject, signal } from '@angular/core';
+import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { LucideArrowLeft as ArrowLeft, LucideDynamicIcon, LucidePlus as Plus, LucideTrash2 as Trash2 } from '@lucide/angular';
+import { Api, errorText } from '../../core/api';
+import { BankOption, BankQuestion, Category, Difficulty, QuestionType, categories, difficulties, label, questionTypes } from '../../core/models';
+
+@Component({ imports: [ReactiveFormsModule, RouterLink, LucideDynamicIcon], templateUrl: './question-editor.html',
+  styles: ['.editor{max-width:970px}.options-editor{display:grid;gap:9px}.option-editor{padding:12px;border:1px solid var(--line);border-radius:8px}.option-heading{justify-content:space-between}'] })
+export class QuestionEditor {
+  private readonly api = inject(Api);
+  private readonly fb = inject(FormBuilder).nonNullable;
+  private readonly router = inject(Router);
+  readonly id = inject(ActivatedRoute).snapshot.paramMap.get('id');
+  readonly categories = categories;
+  readonly types = questionTypes;
+  readonly difficulties = difficulties;
+  readonly label = label;
+  readonly icons = { ArrowLeft, Plus, Trash2 };
+  readonly row = signal<BankQuestion | null>(null);
+  readonly error = signal('');
+  readonly busy = signal(false);
+  readonly options = this.fb.array([this.option('1'), this.option('2')]);
+  readonly form = this.fb.group({
+    code: ['', Validators.pattern(/^[A-Za-z0-9-]{2,48}$/)], text: ['', [Validators.required, Validators.maxLength(900)]],
+    category: this.fb.control<Category>('Honesty'), type: this.fb.control<QuestionType>('SingleChoice'),
+    difficulty: this.fb.control<Difficulty>('Introductory'), group: ['', Validators.maxLength(80)],
+    related: [''], maxSelections: [2, [Validators.required, Validators.min(2), Validators.max(8)]],
+    active: [true], finalReflection: [false], options: this.options,
+  });
+
+  constructor() { if (this.id) void this.load(); }
+  private option(id: string, item?: BankOption) {
+    return this.fb.group({
+      id: [id, Validators.required], text: [item?.text ?? '', [Validators.required, Validators.maxLength(280)]],
+      theme: [item?.theme ?? '', [Validators.required, Validators.maxLength(80)]],
+      index: this.fb.control<number | null>(item?.index ?? null, [Validators.min(0), Validators.max(100)]),
+      branch: this.fb.control<Category | null>(item?.branch ?? null),
+    });
+  }
+  add() { if (this.options.length < 8) this.options.push(this.option(crypto.randomUUID().slice(0, 12))); }
+  remove(index: number) { if (this.options.length > 2) this.options.removeAt(index); }
+
+  async load() {
+    try {
+      const row = await this.api.get<BankQuestion>('admin/questions/' + this.id);
+      this.row.set(row);
+      const q = row.definition;
+      this.form.patchValue({...q, code: row.code, active: row.active, group: q.group ?? '', related: q.relatedIds?.join(', ') ?? ''});
+      this.options.clear();
+      for (const item of q.options) this.options.push(this.option(item.id, item));
+    } catch (error) { this.error.set(errorText(error)); }
+  }
+
+  async save() {
+    if (this.form.invalid || this.busy()) return;
+    const form = this.form.getRawValue();
+    if ((form.type === 'Likert' && form.options.length !== 5) || (form.type === 'YesNo' && form.options.length !== 2) ||
+      (form.type === 'MultipleSelection' && form.maxSelections > form.options.length)) {
+      this.error.set('The option count does not match this question format.');
+      return;
+    }
+    this.busy.set(true);
+    this.error.set('');
+    try {
+      const { code, active, related, ...definition } = form;
+      const body = { code: code || null, active, expectedVersion: this.row()?.version ?? null,
+        definition: {...definition, group: definition.group.trim() || null, relatedIds: related.split(',').map(value => value.trim()).filter(Boolean) } };
+      if (this.id) await this.api.put('admin/questions/' + this.id, body);
+      else await this.api.post('admin/questions', body);
+      await this.router.navigate(['/admin/question-bank']);
+    } catch (error) { this.error.set(errorText(error)); }
+    finally { this.busy.set(false); }
+  }
+
+  async retire() {
+    if (this.busy()) return;
+    this.busy.set(true);
+    try {
+      await this.api.request('admin/questions/' + this.id, { method: 'DELETE' });
+      await this.router.navigate(['/admin/question-bank']);
+    } catch (error) { this.error.set(errorText(error)); }
+    finally { this.busy.set(false); }
+  }
+}

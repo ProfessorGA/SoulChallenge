@@ -1,0 +1,35 @@
+<div class="page-heading">
+  <div><p class="overline"><span class="beacon"></span> Workspace overview</p><h1>Dashboard</h1><p>Track invitations, live sessions, and completed reflections.</p></div>
+  <div class="actions"><button class="button button-outline" type="button" (click)="refresh()" [disabled]="busy()"><svg class="icon" [lucideIcon]="icons.RefreshCw" [size]="17" aria-hidden="true"></svg> Refresh</button>
+    <a class="button button-primary" routerLink="/admin/challenges/create"><svg class="icon" [lucideIcon]="icons.Plus" [size]="18" aria-hidden="true"></svg> New challenge</a></div>
+</div>
+@if (error()) { <p class="notice error" role="alert">{{error()}}</p> }
+<div class="tiles">
+  @for (tile of tiles; track tile.key) {
+    <article class="stat-panel panel"><span class="stat-icon"><svg class="icon" [lucideIcon]="tile.icon" [size]="19" aria-hidden="true"></svg></span><span>{{tile.title}}</span><strong>{{details()?.[tile.key] ?? '—'}}</strong></article>
+  }
+</div>
+<div class="dashboard-charts">
+  <section class="panel stack"><div><h2>Challenge activity</h2><small class="muted">Last 7 days · UTC</small></div>
+    @if (details(); as data) { <sc-chart [config]="activity()" [description]="'Daily challenge activity over the last seven days'" /> }
+    @else { <div class="skeleton"></div> }
+  </section>
+  <section class="panel stack"><h2>Challenge status</h2>
+    @if (details(); as data) {
+      @if (data.total) { <sc-chart class="compact-chart" [config]="statusChart()" description="Distribution by recorded challenge status" />
+        <ul class="legend">@for (row of data.distribution; track row.status; let i = $index) { <li><i [style.background]="palette[i % palette.length]"></i>{{label(row.status)}} <b>{{row.count}}</b></li> }</ul>
+      } @else { <div class="empty"><img src="/assets/emblem.svg" alt=""><p>Status will appear once you create a challenge.</p></div> }
+    } @else { <div class="skeleton"></div> }
+  </section>
+</div>
+<div class="dashboard-charts secondary">
+  <section class="panel stack"><h2>Response coverage</h2>
+    @if (details()?.coverage?.length) { <sc-chart class="compact-chart" [config]="coverageChart()" description="Numbers of answered, skipped, and timed-out responses" /> }
+    @else { <p class="muted">Response totals appear as participants progress.</p> }
+  </section>
+  <section class="panel stack"><h2>Completion</h2>
+    <div class="completion-stats"><div><strong>{{details() ? details()!.completionRate.toFixed(0) + '%' : '—'}}</strong><span>Submission rate</span></div>
+    <div><strong>{{details()?.averageSeconds == null ? '—' : (details()!.averageSeconds! / 60).toFixed(1) + ' min'}}</strong><span>Average completion time</span></div></div>
+  </section>
+</div>
+<section class="panel stack"><div class="actions recent-heading"><h2>Recent challenges</h2><a class="text-link" routerLink="/admin/challenges">View all challenges →</a></div><sc-challenge-table [reload]="reload()" [compact]="true" /></section>

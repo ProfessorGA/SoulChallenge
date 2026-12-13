@@ -1,0 +1,43 @@
+@if (!compact()) {
+  <form class="filters" (ngSubmit)="load(1)">
+    <label class="field filter-search"><span class="sr-only">Search challenges</span><input name="search" [(ngModel)]="search" maxlength="100" placeholder="Search by name, title, or ID"></label>
+    <label class="field"><span class="sr-only">Filter by status</span><select name="status" [(ngModel)]="status" (ngModelChange)="load(1)"><option value="">All statuses</option>
+      @for (stage of stages; track stage) { <option [value]="stage">{{label(stage)}}</option> }</select></label>
+    <label class="field"><span class="sr-only">Sort challenges</span><select name="sort" [(ngModel)]="sort" (ngModelChange)="load(1)">
+      <option value="">Newest first</option><option value="oldest">Oldest first</option><option value="name">Name</option><option value="activity">Last activity</option>
+    </select></label>
+    <button class="button button-outline" type="submit" [disabled]="loading()"><svg class="icon" [lucideIcon]="icons.Search" [size]="16" aria-hidden="true"></svg> Search</button>
+  </form>
+}
+@if (error()) { <p class="notice error" role="alert">{{error()}}</p> }
+@if (loading() && !data()) { <div role="status" aria-label="Loading challenges"><div class="skeleton"></div><div class="skeleton"></div></div> }
+@if (data(); as view) {
+  @if (view.items.length) {
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Participant / ID</th><th>Created</th><th>Status</th><th>Online</th><th>Progress</th><th>Consent</th><th>Report</th><th>Last activity</th><th>Actions</th></tr></thead>
+        <tbody>
+          @for (row of view.items; track row.id) {
+            <tr>
+              <td><a [routerLink]="['/admin/challenges',row.id]">{{row.participantName}}</a><br><code [title]="row.id">{{row.id.slice(0,8)}}</code>
+                @if (row.deletionRequested) { <br><span class="badge warn">Deletion requested</span> }</td>
+              <td class="nowrap">{{row.createdAt | date:'mediumDate'}}</td>
+              <td><span class="badge" [class.good]="row.status === 'InProgress'" [class.warn]="row.status === 'WaitingForParticipant'">{{label(row.status)}}</span></td>
+              <td>{{row.online ? 'Online' : 'Offline'}}</td><td>{{row.position}} / {{row.questionCount}}</td>
+              <td>{{row.consented ? 'Accepted' : '—'}}</td><td>{{label(row.reportStatus)}}</td>
+              <td class="nowrap">{{row.lastActivity | date:'short'}}</td>
+              <td><a [routerLink]="['/admin/challenges',row.id,'live']" [attr.aria-label]="'Live session for ' + row.participantName">Live <svg class="icon" [lucideIcon]="icons.ArrowRight" [size]="13" aria-hidden="true"></svg></a></td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  } @else { <div class="empty"><img src="/assets/emblem.svg" alt=""><h3>No challenges found</h3><p>Try another filter or create a new invitation.</p></div> }
+  @if (!compact()) {
+    <div class="pagination"><span class="muted">{{view.total}} {{view.total === 1 ? 'challenge' : 'challenges'}}</span><div class="actions">
+      <button class="button button-outline" type="button" (click)="load(view.page - 1)" [disabled]="view.page <= 1 || loading()">Previous</button>
+      <span class="muted">Page {{view.page}}</span>
+      <button class="button button-outline" type="button" (click)="load(view.page + 1)" [disabled]="view.page * view.size >= view.total || loading()">Next</button>
+    </div></div>
+  }
+}

@@ -1,0 +1,36 @@
+<div class="page-heading">
+  <div><p class="overline">Invitations</p><h1>Create challenge</h1><p>Set up a private reflection session and generate an invitation.</p></div>
+  <a class="button button-outline" routerLink="/admin/challenges"><svg class="icon" [lucideIcon]="icons.ArrowLeft" [size]="16" aria-hidden="true"></svg> Challenges</a>
+</div>
+@if (error()) { <p class="notice error" role="alert">{{error()}}</p> }
+@if (invitation(); as invite) {
+  <section class="panel stack create-panel"><p class="overline"><svg class="icon" [lucideIcon]="icons.QrCode" [size]="16" aria-hidden="true"></svg> Invitation created</p><h2>Ready to share</h2>
+    <p class="muted">Share this one-time invitation privately. It expires {{invite.invitationExpiresAt | date:'medium'}}.</p>
+    <div class="invite-grid">
+      @if (qr()) { <img class="qr" [src]="qr()" alt="QR code for the participant’s invitation"> }
+      <div class="stack invite-copy"><label class="field">Invitation link<input [value]="invite.invitationUrl" readonly></label>
+        <div class="actions"><button class="button button-outline" type="button" (click)="share(invite, false)"><svg class="icon" [lucideIcon]="icons.Clipboard" [size]="16" aria-hidden="true"></svg> Copy link</button>
+        @if (shareAvailable) { <button class="button button-outline" type="button" (click)="share(invite, true)"><svg class="icon" [lucideIcon]="icons.Share2" [size]="16" aria-hidden="true"></svg> Share link</button> }
+        <a class="button button-primary" [routerLink]="['/admin/challenges', invite.id, 'live']">Open live dashboard <svg class="icon" [lucideIcon]="icons.ArrowRight" [size]="17" aria-hidden="true"></svg></a></div>
+        @if (message()) { <p class="notice" role="status">{{message()}}</p> }
+      </div>
+    </div>
+  </section>
+} @else if (ready()) {
+  <form class="panel stack create-panel" [formGroup]="form" (ngSubmit)="create()">
+    <div><h2>Invitation details</h2><p class="muted">Use a display name the participant will recognize.</p></div>
+    <div class="form-grid">
+      <label class="field">Participant display name<input formControlName="participantName" maxlength="80" placeholder="e.g. Jamie" required></label>
+      <label class="field"><span>Challenge title <small>(optional)</small></span><input formControlName="title" maxlength="120" placeholder="e.g. Shared values reflection"></label>
+      <label class="field full">Questionnaire template<select formControlName="templateId"><option value="">Core reflection (default)</option>
+          @for (template of templates(); track template.id) { <option [value]="template.id">{{template.name}}</option> }</select></label>
+      <label class="field">Question count<input formControlName="questionCount" type="number" min="5" max="25" required></label>
+      <label class="field">Seconds per question<input formControlName="questionSeconds" type="number" min="30" max="180" required></label>
+      <label class="field">Invitation lifetime in hours<input formControlName="invitationHours" type="number" min="1" max="168" required></label>
+      <label class="field">Default result reveal in seconds<input formControlName="revealSeconds" type="number" min="15" max="600" required></label>
+    </div>
+    <label class="check"><input type="checkbox" formControlName="adaptive"><span>Adaptive selection <small>The questionnaire can use earlier choices to select relevant scenarios.</small></span></label>
+    <div class="actions"><button class="button button-primary" type="submit" [disabled]="form.invalid || busy()">{{busy() ? 'Creating…' : 'Create invitation'}} <svg class="icon" [lucideIcon]="icons.ArrowRight" [size]="17" aria-hidden="true"></svg></button></div>
+  </form>
+} @else if (!error()) { <div class="skeleton" role="status" aria-label="Loading challenge settings"></div> }
+@else { <button class="button button-outline" type="button" (click)="load()">Retry</button> }
