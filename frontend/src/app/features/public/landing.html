@@ -14,13 +14,14 @@
     <div class="hero-grid" aria-hidden="true"></div>
     <div class="hero-inner">
       <div class="hero-copy">
-        <p class="overline"><span class="beacon"></span> An invitation-only reflection</p>
+        <p class="overline"><span class="beacon"></span> A guided reflection</p>
         <h1 aria-label="Soul Challenge"><span>SOUL</span><span>CHALLENGE<span class="hero-period">.</span></span></h1>
         <p class="hero-tagline">Discover the person within.</p>
         <p class="hero-description">Every decision reflects a perspective. Explore the values that shape how you think, respond, and connect with others.</p>
         <div class="hero-actions">
-          <a class="button button-primary" href="#how-it-works">Explore the experience <svg class="icon" [lucideIcon]="icons.ArrowDown" [size]="17" aria-hidden="true"></svg></a>
-          <a class="text-link" routerLink="/privacy">Your privacy <svg class="icon" [lucideIcon]="icons.ArrowRight" [size]="16" aria-hidden="true"></svg></a>
+          <a class="button button-primary" href="#start">Start the challenge <svg class="icon" [lucideIcon]="icons.ArrowDown" [size]="17" aria-hidden="true"></svg></a>
+          <a class="text-link" href="#how-it-works">Explore the experience <svg class="icon" [lucideIcon]="icons.ArrowDown" [size]="16" aria-hidden="true"></svg></a>
+          @if (canResume) { <a class="text-link" routerLink="/challenge">Resume challenge <svg class="icon" [lucideIcon]="icons.ArrowRight" [size]="16" aria-hidden="true"></svg></a> }
         </div>
       </div>
       <figure class="hero-art" aria-hidden="true">
@@ -28,6 +29,30 @@
       </figure>
       <div class="hero-bottom"><span><i></i> PRIVATE BY DESIGN</span><a href="#how-it-works" aria-label="Scroll to How it works"><svg class="icon" [lucideIcon]="icons.ArrowDownRight" [size]="20" aria-hidden="true"></svg></a></div>
     </div>
+  </section>
+  <section class="enrollment public-inner" id="start" aria-labelledby="start-title">
+    <div class="enrollment-intro">
+      <h2 id="start-title">Start your Soul Challenge</h2>
+      <p>Choose a display name. You’ll begin with question 1 of 15 after you submit this form.</p>
+      <p>You can skip a question or withdraw before submitting your answers. Read the <a class="text-link" routerLink="/privacy" target="_blank" rel="noopener">privacy notice</a> before you start.</p>
+    </div>
+    <form class="panel stack enrollment-form" [formGroup]="form" (ngSubmit)="start()" [attr.aria-busy]="busy()">
+      <label class="field">Display name<input formControlName="participantName" maxlength="80" autocomplete="nickname" placeholder="e.g. Jamie" required></label>
+      <label class="field">Time per question
+        <select formControlName="accommodationSeconds">
+          <option [ngValue]="30">30 seconds</option>
+          @for (seconds of [60, 90, 120, 180]; track seconds) { <option [ngValue]="seconds">{{seconds}} seconds</option> }
+        </select>
+      </label>
+      <fieldset formGroupName="consent">
+        <legend>Required consent</legend>
+        <label class="check"><input type="checkbox" formControlName="adult"> I am 18 years of age or older.</label>
+        <label class="check"><input type="checkbox" formControlName="participate"> I freely consent to participate.</label>
+        <label class="check"><input type="checkbox" formControlName="shareSubmitted"> I consent to administrator access to my submitted answers.</label>
+      </fieldset>
+      @if (error()) { <p class="notice error" role="alert">{{error()}}</p> }
+      <div class="actions"><button class="button button-primary" type="submit" [disabled]="busy()">{{busy() ? 'Starting…' : 'Begin answering'}} <svg class="icon" [lucideIcon]="icons.ArrowRight" [size]="17" aria-hidden="true"></svg></button></div>
+    </form>
   </section>
   <section class="how public-inner" id="how-it-works">
     <div class="how-intro">

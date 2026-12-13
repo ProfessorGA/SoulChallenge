@@ -1,5 +1,10 @@
 # Implementation progress
 
+## Homepage enrollment
+
+- Added a homepage form for a display name, required consent and an optional extended response window. The same submission creates the V2 session and presents the first question. Invite-based access uses its existing workflow.
+- Passed 14 backend unit tests, 9 PostgreSQL integration tests, 4 Angular unit tests and 4 Chromium scenarios. The new tests verify enrollment retry safety, immediate access to question 1, answer progression and refresh from question 2.
+
 ## V2 implementation, verification and deployment
 
 - Imported the 150 supplied questions across 15 categories. Migration `20261213095930_AddVersionedV2QuestionBank` adds bank metadata and selection history. A PostgreSQL migration test preserved V1 answers and reports and verified an idempotent V2 import.

@@ -55,6 +55,7 @@ export class Api {
 
   participantToken() { return sessionStorage.getItem(participantKey); }
   setParticipant(token: string) { sessionStorage.setItem(participantKey, token); }
+  clearParticipant() { sessionStorage.removeItem(participantKey); }
 
   async adminToken(force = false): Promise<string | null> {
     if (!force && this.tokens && Date.parse(this.tokens.expiresAt) > Date.now() + 20_000) return this.tokens.accessToken;

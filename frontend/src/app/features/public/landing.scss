@@ -16,6 +16,11 @@
 .hero-bottom span { display: flex; align-items: center; gap: 10px; }
 .hero-bottom i { display: inline-block; width: 25px; height: 1px; background: #51714d; }
 .hero-bottom a { display: grid; place-items: center; width: 36px; height: 36px; border: 1px solid var(--line); }
+.enrollment { display: grid; grid-template-columns: minmax(200px,.85fr) minmax(0,1.15fr); align-items: start; gap: 42px; padding-block: 62px; border-bottom: 1px solid var(--line); scroll-margin-top: 18px; }
+.enrollment-intro h2 { font: 600 clamp(29px, 3.2vw, 45px)/1.08 var(--display); letter-spacing: -.055em; margin: 4px 0 16px; }
+.enrollment-intro p { color: var(--muted); max-width: 390px; line-height: 1.65; }
+.enrollment-form { max-width: 590px; }
+.enrollment-form fieldset { min-inline-size: 0; }
 .how { display: grid; grid-template-columns: minmax(220px,.9fr) 2fr; align-items: start; gap: 43px; padding-top: 77px; padding-bottom: 78px; }
 .how h2 { font: 600 clamp(29px, 3.2vw, 45px)/1.04 var(--display); letter-spacing: -.06em; margin: 16px 0 12px; max-width: 360px; }
 .how-intro > p:last-child { max-width: 320px; }
@@ -43,6 +48,7 @@
  .hero-description { font-size: 14px; max-width: 345px; }
  .hero-actions { gap: 15px; margin-top: 23px; }
  .how { grid-template-columns: 1fr; padding-top: 47px; padding-bottom: 45px; gap: 24px; }
+ .enrollment { grid-template-columns: 1fr; gap: 21px; padding-block: 40px; }
  .privacy-band { flex-wrap: wrap; padding-top: 18px; }
 }
 @media (max-width: 540px) {

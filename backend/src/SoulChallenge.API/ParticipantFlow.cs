@@ -7,6 +7,7 @@ using SoulChallenge.Infrastructure;
 namespace SoulChallenge.API;
 
 public sealed record JoinInput(string InvitationToken, string? RecoveryKey);
+public sealed record EnrollmentInput(string ParticipantName, string RecoveryKey, ConsentInput? Consent, int AccommodationSeconds = 30);
 public sealed record ConsentInput(bool Adult, bool Participate, bool ShareSubmitted, bool Live, bool Ai, string Version);
 public sealed record PreferenceInput(bool Live, bool Ai);
 public sealed record StartInput(int? AccommodationSeconds);
@@ -29,6 +30,52 @@ public sealed class ParticipantFlow(Store db, TimeProvider clock, QuestionBankSe
     LiveEvents live, IConfiguration config)
 {
     public const string ConsentVersion = "1.0";
+
+    public async Task<IResult> Enroll(EnrollmentInput input, CancellationToken ct)
+    {
+        var name = input.ParticipantName?.Trim();
+        if (string.IsNullOrWhiteSpace(name) || name.Length > 80 || name.Any(char.IsControl))
+            throw new FlowError("Enter a display name of up to 80 characters.", 400);
+        if (!Secrets.Valid(input.RecoveryKey))
+            throw new FlowError("A valid session recovery key is required.", 400);
+        if (input.AccommodationSeconds is < 30 or > 180)
+            throw new FlowError("Choose a response window from 30 to 180 seconds.", 400);
+        var consent = RequireConsent(input.Consent);
+        var id = Secrets.EnrollmentId(input.RecoveryKey, config);
+        var bearer = Secrets.ParticipantToken(id, input.RecoveryKey, config);
+        var hash = Secrets.Hash(bearer);
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        // Serialize retries for this enrollment before any challenge or session record exists.
+        await db.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock(716291007, {id.GetHashCode()})", ct);
+        var now = clock.GetUtcNow();
+        if (await db.Sessions.FindAsync([id], ct) is { } existing)
+        {
+            if (existing.TokenHash != hash || existing.ExpiresAt <= now)
+                throw new FlowError("This session has expired. Start a new challenge from home.", 410);
+            return Results.Ok(new { token = bearer, id });
+        }
+
+        if (!await db.Templates.AnyAsync(x => x.Id == Bootstrap.DefaultTemplate && x.Active, ct))
+            throw new FlowError("Self-start challenges are temporarily unavailable.", 409);
+        var revealSeconds = await db.Settings.Select(x => x.DefaultRevealDurationSeconds).SingleAsync(ct);
+        var challenge = new Challenge
+        {
+            Id = id, ParticipantName = name, Title = "Self-started reflection", BankVersion = BankVersions.V2,
+            Status = Stage.InProgress, TemplateId = Bootstrap.DefaultTemplate, CreatedAt = now, StartedAt = now,
+            InvitationExpiresAt = now, QuestionSeconds = input.AccommodationSeconds, RevealSeconds = revealSeconds
+        };
+        await bank.Pin(challenge, ct);
+        Touch(challenge, now);
+        db.Challenges.Add(challenge);
+        db.Sessions.Add(new() { ChallengeId = id, TokenHash = hash, ExpiresAt = now.AddHours(24), LastSeen = now, OnlineUntil = now.AddSeconds(40) });
+        AddConsent(id, now, consent.Live, consent.Ai);
+        await Present(challenge, [], clock.GetUtcNow(), ct);
+        db.Log(now, "ParticipantSelfStarted", id);
+        await db.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
+        await live.Publish(id, "ChallengeStarted");
+        return Results.Ok(new { token = bearer, id });
+    }
 
     public async Task<IResult> Join(JoinInput input, CancellationToken ct)
     {
@@ -65,8 +112,7 @@ public sealed class ParticipantFlow(Store db, TimeProvider clock, QuestionBankSe
     public Task<ParticipantState> Consent(Guid id, ConsentInput input, CancellationToken ct) => Change(id, "ConsentUpdated", (c, _, now, _) =>
     {
         if (c.Status is not (Stage.Joined or Stage.ConsentAccepted)) throw Conflict();
-        if (input.Version != ConsentVersion || !input.Adult || !input.Participate || !input.ShareSubmitted)
-            throw new FlowError("Confirm the current required consent statements before continuing.", 400);
+        RequireConsent(input);
         AddConsent(c.Id, now, input.Live, input.Ai);
         c.Status = Stage.ConsentAccepted;
         return Task.CompletedTask;
@@ -235,6 +281,13 @@ public sealed class ParticipantFlow(Store db, TimeProvider clock, QuestionBankSe
         var item = new ChallengeQuestion { ChallengeId = c.Id, Position = history.Count + 1, Snapshot = q, PresentedAt = now, Deadline = now.AddSeconds(c.QuestionSeconds) };
         db.Presented.Add(item);
         history.Add(item);
+    }
+
+    private static ConsentInput RequireConsent(ConsentInput? input)
+    {
+        if (input is not { Version: ConsentVersion, Adult: true, Participate: true, ShareSubmitted: true })
+            throw new FlowError("Confirm the current required consent statements before continuing.", 400);
+        return input;
     }
 
     private void AddConsent(Guid id, DateTimeOffset now, bool liveSharing, bool ai) =>

@@ -165,11 +165,34 @@ test('live sharing can be revoked and browser reconnection restores server state
 test('public pages fit mobile and direct administrator navigation requires a session', async ({ page }) => {
   await page.setViewportSize({width: 390, height: 844});
   await page.goto('/');
-  await expect(page.getByRole('heading', { name: 'Soul Challenge' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Soul Challenge', exact: true })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   await page.getByRole('link', { name: 'Explore the experience' }).click();
   await expect(page.getByRole('heading', { name: 'Reflection in three steps.' })).toBeVisible();
   await page.goto('/admin/dashboard');
   await expect(page).toHaveURL(/\/admin\/login/);
   await expect(page.getByRole('heading', { name: 'Welcome back.' })).toBeVisible();
+});
+
+test('a participant can enter their details on the homepage and begin answering without an invitation', async ({ page }) => {
+  credentials();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+  await page.getByRole('link', { name: 'Start the challenge', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Start your Soul Challenge' })).toBeVisible();
+  await page.getByLabel('Display name').fill('Synthetic public participant');
+  await page.getByLabel('Time per question').selectOption({ label: '90 seconds' });
+  await page.getByRole('button', { name: 'Begin answering' }).click();
+  await expect(page.getByRole('alert')).toContainText('confirm all three consent statements');
+  await page.getByRole('checkbox', { name: 'I am 18 years of age or older.' }).check();
+  await page.getByRole('checkbox', { name: 'I freely consent to participate.' }).check();
+  await page.getByRole('checkbox', { name: 'I consent to administrator access to my submitted answers.' }).check();
+  await page.getByRole('button', { name: 'Begin answering' }).click();
+  await expect(page).toHaveURL(/\/challenge$/);
+  await expect(page.locator('.question-progress')).toContainText('Question 1 of 15');
+  await expect(page.getByRole('timer')).toHaveAccessibleName(/(?:8\d|90) seconds remaining/);
+  await answer(page);
+  await expect(page.locator('.question-progress')).toContainText('Question 2 of 15');
+  await page.reload();
+  await expect(page.locator('.question-progress')).toContainText('Question 2 of 15');
 });

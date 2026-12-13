@@ -1,6 +1,6 @@
 # Privacy and retention
 
-An invitation contains a participant display name set by the administrator. The participant separately confirms adulthood, participation and administrator access to submitted answers. Live answers and external AI require separate opt-in controls. The app stores versioned revisions with timestamps. It collects no participant email, phone number, camera, microphone or contact data.
+Participants enter a display name when starting from the homepage. Administrators set the display name on an invitation. Participants confirm adulthood, participation and administrator access to submitted answers. Live answers and external AI require separate opt-in controls. The app stores versioned revisions with timestamps. It collects no participant email, phone number, camera, microphone or contact data.
 
 Live screens query current consent. Optional consent withdrawal stops future sharing. Withdrawing before submission deletes the in-progress answer snapshots. A deletion request turns off optional sharing, removes saved AI commentary and closes result access. The administrator can fulfill the request with permanent deletion. Database foreign keys remove the session, snapshots, consent, report, notes, grant history and request together. Nonidentifying operational audit events remain.
 

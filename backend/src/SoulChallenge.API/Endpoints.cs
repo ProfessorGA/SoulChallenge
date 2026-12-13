@@ -18,6 +18,8 @@ public static class Endpoints
         auth.MapPost("/totp/enable", (ClaimsPrincipal user, TotpInput dto, AdminAuth service, CancellationToken ct) => service.Totp(user, dto, ct)).RequireRateLimiting("login");
 
         var participant = api.MapGroup("/participant").RequireAuthorization("Participant").WithTags("Participant");
+        participant.MapPost("/enroll", (EnrollmentInput dto, ParticipantFlow flow, CancellationToken ct) => flow.Enroll(dto, ct))
+            .AllowAnonymous().RequireRateLimiting("enroll");
         participant.MapPost("/join", (JoinInput dto, ParticipantFlow flow, CancellationToken ct) => flow.Join(dto, ct))
             .AllowAnonymous().RequireRateLimiting("join");
         participant.MapGet("/session", (ClaimsPrincipal user, ParticipantFlow flow, CancellationToken ct) => flow.State(ParticipantFlow.Id(user), ct));

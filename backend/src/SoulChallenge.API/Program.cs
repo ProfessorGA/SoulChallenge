@@ -104,6 +104,7 @@ builder.Services.AddRateLimiter(options =>
     options.RejectionStatusCode = 429;
     options.AddPolicy("login", context => PerWindow(context.Connection.RemoteIpAddress, 40));
     options.AddPolicy("join", context => PerWindow(context.Connection.RemoteIpAddress, 100));
+    options.AddPolicy("enroll", context => PerWindow(context.Connection.RemoteIpAddress, 20));
     options.AddPolicy("pdf", context => PerWindow(context.User.FindFirstValue("sid"), 10));
 });
 builder.Services.ConfigureHttpJsonOptions(options => options.SerializerOptions.Converters.Add(new JsonStringEnumConverter(allowIntegerValues: false)));

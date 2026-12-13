@@ -28,6 +28,8 @@ public static class Secrets
     public static string ParticipantToken(Guid id, string recoveryKey, IConfiguration config) => Base64UrlEncoder.Encode(
         HMACSHA256.HashData(AdminAuth.SigningKey(config).Key, Encoding.UTF8.GetBytes($"participant/{id:N}/{recoveryKey}")));
     public static string Hash(string token) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(token)));
+    public static Guid EnrollmentId(string recoveryKey, IConfiguration config) => new(
+        HMACSHA256.HashData(AdminAuth.SigningKey(config).Key, Encoding.UTF8.GetBytes($"enrollment/{recoveryKey}")).AsSpan(0, 16));
     public static bool Valid(string? token) => token is { Length: 43 } && token.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_');
     public static bool TryId(ClaimsPrincipal principal, string name, out Guid id) => Guid.TryParse(principal.FindFirstValue(name), out id);
     public static string? Header(HttpRequest request)

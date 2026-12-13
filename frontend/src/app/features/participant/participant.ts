@@ -18,6 +18,7 @@ export class Participant {
   private readonly location = inject(Location);
   private readonly destroy = inject(DestroyRef);
   private readonly fb = inject(FormBuilder).nonNullable;
+  readonly invitationEntry = this.route.snapshot.routeConfig?.path?.startsWith('join') === true;
   readonly icons = { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Check, CheckCircle2, Clock3, Eye, Grip, LockKeyhole, ShieldCheck, WifiOff };
   readonly label = label;
   readonly state = signal<Session | null>(null);
@@ -99,11 +100,13 @@ export class Participant {
       this.connected.set(true);
       if (this.error() === 'Connection interrupted. Reconnecting…') this.error.set('');
     } catch (error) {
+      if (this.disposed) return;
       this.connected.set(false);
       if (error instanceof ApiError && error.status === 401) {
+        this.api.clearParticipant();
         this.clearResults();
         this.state.set(null);
-        this.error.set('This session is unavailable. Open your original invitation in the same tab.');
+        this.error.set('This session is unavailable. Resume from your original browser tab, or start a new challenge from home.');
       } else this.error.set(this.state() ? 'Connection interrupted. Reconnecting…' : errorText(error));
     } finally { this.fetching = false; this.nextSync = performance.now() + (this.live() ? 5000 : 1800); }
   }

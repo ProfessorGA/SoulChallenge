@@ -2,6 +2,7 @@
 
 ## 2.0.0
 
+- Add homepage enrollment with a display name, consent and an accessible response window. Participants can begin answering immediately or join through an invitation.
 - Import the 150 supplied V2 questions with their options, evidence tags and explicit theme relationships. Preserve the original V1 bank and historical data.
 - Select 15 positions with exact format quotas, coverage constraints, stable per-session shuffling and PostgreSQL reservations for final question sets.
 - Add accessible ranking, exclusive multiple selection, bank filters, synthetic previews and administrator version previews.

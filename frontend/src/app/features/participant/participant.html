@@ -155,8 +155,9 @@
       </section>
     }
   } @else {
-    <section class="panel empty"><img src="/assets/emblem.svg" alt=""><h1>Invitation unavailable</h1><p>{{error() || 'Open the private invitation link shared by your administrator.'}}</p>
-      <div class="actions"><button class="button button-outline" type="button" (click)="enter()">Try again</button><a class="button button-plain" routerLink="/help">Get help</a></div>
+    <section class="panel empty"><img src="/assets/emblem.svg" alt=""><h1>{{invitationEntry ? 'Invitation unavailable' : 'Challenge unavailable'}}</h1>
+      <p>{{error() || (invitationEntry ? 'Open the private invitation link shared by your administrator.' : 'Start a challenge from the homepage or resume in your original browser tab.')}}</p>
+      <div class="actions"><button class="button button-outline" type="button" (click)="enter()">Try again</button><a class="button button-primary" href="/#start">Go to start form</a><a class="button button-plain" routerLink="/help">Get help</a></div>
     </section>
   }
 </main>

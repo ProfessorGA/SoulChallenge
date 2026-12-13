@@ -4,7 +4,7 @@ Use the existing [GitHub repository](https://github.com/ProfessorGA/SoulChalleng
 
 ## Live production
 
-- The invitation-only frontend is live at [Soul Challenge](https://soul-challenge.vercel.app/). Use [administrator sign-in](https://soul-challenge.vercel.app/admin/login) to issue invitations.
+- Participants can start from the [Soul Challenge homepage](https://soul-challenge.vercel.app/#start). Use [administrator sign-in](https://soul-challenge.vercel.app/admin/login) to issue invitations.
 - The API runs on Render Free in Singapore and uses the isolated Neon PostgreSQL 17 `soulchallenge` project in Singapore. [Render API readiness](https://soul-challenge-api.onrender.com/health/ready)
 - V2 is live from `02e72c4` on Render and Vercel. A production Chromium smoke test verified sign-in and refresh, invitation entry, all 15 positions with the exact format mix, SignalR, evidence reporting, PDF download, reveal and revocation. The temporary verification challenge was removed. [GitHub Actions verification](https://github.com/ProfessorGA/SoulChallenge/actions/runs/49133206886)
 - The initial administrator is `Alens227`. Its generated password is stored in a Windows user-encrypted file outside the repository on the provisioning workstation. The Render service uses the database runtime role. External AI starts disabled.

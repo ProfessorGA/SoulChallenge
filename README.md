@@ -1,6 +1,6 @@
 # Soul Challenge 2.0.0
 
-**Discover the person within.** Soul Challenge is a private, invitation-only reflection on character and relationship values. An administrator issues links, follows progress with participant-controlled live sharing, reviews deterministic findings, and can open a time-limited participant view. The standard challenge contains 15 adaptive scenarios with 30 seconds per question.
+**Discover the person within.** Soul Challenge is a private reflection on character and relationship values. Participants can start from the homepage with a display name and consent, or join using an administrator’s invitation. An administrator can follow progress with participant-controlled live sharing, review deterministic findings, and open a time-limited participant view. The standard challenge contains 15 adaptive scenarios with 30 seconds per question.
 
 [Open Soul Challenge](https://soul-challenge.vercel.app/) · [Administrator sign-in](https://soul-challenge.vercel.app/admin/login)
 

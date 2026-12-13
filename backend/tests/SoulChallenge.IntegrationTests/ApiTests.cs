@@ -18,6 +18,49 @@ namespace SoulChallenge.IntegrationTests;
 public sealed class ApiTests(ApiFixture api) : IClassFixture<ApiFixture>
 {
     [Fact]
+    public async Task HomepageEnrollmentStartsFirstQuestionAndRecoversConcurrentRetries()
+    {
+        using var visitor = api.Client();
+        var input = new EnrollmentInput("  Self-start QA " + Guid.NewGuid().ToString("N")[..8] + "  ",
+            Secrets.Generate(), Consent(false, false), 90);
+        await Expect(visitor.PostAsJsonAsync("participant/enroll", input with { Consent = null }), HttpStatusCode.BadRequest);
+        await Expect(visitor.PostAsJsonAsync("participant/enroll", input with { ParticipantName = " " }), HttpStatusCode.BadRequest);
+        await Expect(visitor.PostAsJsonAsync("participant/enroll", input with { AccommodationSeconds = 181 }), HttpStatusCode.BadRequest);
+        var joined = await Task.WhenAll(
+            Data(visitor.PostAsJsonAsync("participant/enroll", input)),
+            Data(visitor.PostAsJsonAsync("participant/enroll", input)));
+        var id = joined[0].GetProperty("id").GetGuid();
+        var token = joined[0].GetProperty("token").GetString();
+        api.Track(id);
+        Assert.Equal(id, joined[1].GetProperty("id").GetGuid());
+        Assert.Equal(token, joined[1].GetProperty("token").GetString());
+        await Expect(visitor.GetAsync("participant/question"), HttpStatusCode.Unauthorized);
+
+        using var participant = api.Client();
+        participant.DefaultRequestHeaders.Authorization = new("Bearer", token);
+        var state = await Data(participant.GetAsync("participant/session"));
+        Assert.Equal(input.ParticipantName.Trim(), state.GetProperty("participantName").GetString());
+        Assert.Equal("InProgress", state.GetProperty("status").GetString());
+        Assert.Equal("2.0.0", state.GetProperty("bankVersion").GetString());
+        Assert.Equal(15, state.GetProperty("questionCount").GetInt32());
+        Assert.False(state.GetProperty("consent").GetProperty("live").GetBoolean());
+        Assert.False(state.GetProperty("consent").GetProperty("ai").GetBoolean());
+        var first = state.GetProperty("question");
+        Assert.Equal(90, (first.GetProperty("deadline").GetDateTimeOffset() - first.GetProperty("presentedAt").GetDateTimeOffset()).TotalSeconds);
+        Assert.Equal(1, first.GetProperty("position").GetInt32());
+        var next = await Data(participant.PostAsJsonAsync("participant/answer", new { questionId = first.GetProperty("id"), optionIds = Selected(first) }));
+        Assert.Equal(2, next.GetProperty("question").GetProperty("position").GetInt32());
+
+        using var admin = await api.Admin();
+        var live = await Data(admin.GetAsync($"admin/challenges/{id}/live"));
+        Assert.Empty(live.GetProperty("answers").EnumerateArray());
+        await using var scope = api.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<Store>();
+        Assert.Equal(1, await db.Consents.CountAsync(x => x.ChallengeId == id));
+        Assert.Equal(1, await db.Challenges.CountAsync(x => x.ParticipantName == input.ParticipantName.Trim()));
+    }
+
+    [Fact]
     public async Task InvitationConsentAndConcurrentAnswersAreIsolated()
     {
         using var admin = await api.Admin();
