@@ -17,9 +17,10 @@ public sealed record ParticipantQuestion(Guid Id, int Position, string Text, Que
     DateTimeOffset PresentedAt, DateTimeOffset Deadline, PublicOption[] Options, string BankVersion);
 public sealed record PublicOption(string Id, string Text, bool Exclusive);
 public sealed record ProgressInfo(int Answered, int Skipped, int TimedOut, int Presented);
+public sealed record QuickReflection(Observation[] Highlights);
 public sealed record ParticipantState(Guid Id, string ParticipantName, string? Title, Stage Status, long Revision, int QuestionCount,
     int QuestionSeconds, DateTimeOffset ServerTime, ConsentInfo? Consent, ParticipantQuestion? Question,
-    ProgressInfo Progress, DateTimeOffset? RevealExpiresAt, bool DeletionRequested, string BankVersion);
+    ProgressInfo Progress, DateTimeOffset? RevealExpiresAt, bool DeletionRequested, string BankVersion, QuickReflection? QuickReflection);
 
 public sealed class FlowError(string message, int statusCode) : Exception(message)
 {
@@ -30,6 +31,7 @@ public sealed class ParticipantFlow(Store db, TimeProvider clock, QuestionBankSe
     LiveEvents live, IConfiguration config)
 {
     public const string ConsentVersion = "1.0";
+    private const string SelfStartedEvent = "ParticipantSelfStarted";
 
     public async Task<IResult> Enroll(EnrollmentInput input, CancellationToken ct)
     {
@@ -70,7 +72,7 @@ public sealed class ParticipantFlow(Store db, TimeProvider clock, QuestionBankSe
         db.Sessions.Add(new() { ChallengeId = id, TokenHash = hash, ExpiresAt = now.AddHours(24), LastSeen = now, OnlineUntil = now.AddSeconds(40) });
         AddConsent(id, now, consent.Live, consent.Ai);
         await Present(challenge, [], clock.GetUtcNow(), ct);
-        db.Log(now, "ParticipantSelfStarted", id);
+        db.Log(now, SelfStartedEvent, id);
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
         await live.Publish(id, "ChallengeStarted");
@@ -256,11 +258,24 @@ public sealed class ParticipantFlow(Store db, TimeProvider clock, QuestionBankSe
         var consent = await db.CurrentConsent(id, ct);
         var reveal = await db.CurrentReveal(id, ct);
         var deletion = await db.Deletions.AnyAsync(x => x.ChallengeId == id, ct);
+        QuickReflection? quick = null;
+        if (!deletion && consent is { Participate: true, ShareSubmitted: true } && c.SubmittedAt is not null &&
+            c.BankVersion == BankVersions.V2 && c.Status is (Stage.Submitted or Stage.Analysing or Stage.AnalysisCompleted or Stage.Completed) &&
+            await db.Audit.AnyAsync(x => x.ChallengeId == id && x.Action == SelfStartedEvent, ct))
+        {
+            var highlights = history.Where(q => q.Status == ResponseStatus.Answered)
+                .OrderByDescending(q => q.Snapshot.Definition.Type == QuestionType.Reflection)
+                .DistinctBy(q => q.Snapshot.Definition.Category)
+                .Take(3)
+                .Select(q => ResponseInterpretationService.Interpret(ResponseInterpretationService.Evidence(q)))
+                .ToArray();
+            quick = new(highlights);
+        }
         var newQuestion = history.LastOrDefault();
         var state = new ParticipantState(id, c.ParticipantName, c.Title, c.Status, c.Revision, c.QuestionCount,
             c.QuestionSeconds, now, consent is null ? null : Info(consent),
             c.Status == Stage.InProgress && newQuestion is { Status: ResponseStatus.Presented } ? Public(newQuestion) : null,
-            Progress(history), reveal?.IsActive(now) == true ? reveal.ExpiresAt : null, deletion, c.BankVersion);
+            Progress(history), reveal?.IsActive(now) == true ? reveal.ExpiresAt : null, deletion, c.BankVersion, quick);
         await tx.CommitAsync(ct);
         if (timedOut) await live.Publish(id, "QuestionTimedOut");
         if (change is not null) await live.Publish(id, change);

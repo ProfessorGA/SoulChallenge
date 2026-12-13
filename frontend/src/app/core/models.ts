@@ -33,7 +33,7 @@ export interface Progress { answered: number; skipped: number; timedOut: number;
 export interface Session {
   id: string; participantName: string; title?: string; status: Stage; revision: number; questionCount: number; questionSeconds: number;
   serverTime: string; consent?: Consent; question?: Question; progress: Progress; revealExpiresAt?: string; deletionRequested: boolean;
-  bankVersion?: BankVersion;
+  bankVersion?: BankVersion; quickReflection?: { highlights: Observation[] } | null;
 }
 export interface Challenge {
   id: string; participantName: string; title?: string; status: Stage; createdAt: string; lastActivity: string; startedAt?: string; submittedAt?: string;

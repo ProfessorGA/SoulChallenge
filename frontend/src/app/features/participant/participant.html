@@ -37,13 +37,33 @@
           @for (item of visible.comparisons; track $index) { <article class="observation"><p>{{item.interpretation}}</p><div class="muted small">{{item.reflectionTopic}}</div></article> }
         }
       </section>
+    } @else if (s.quickReflection; as quick) {
+      <section class="panel question-card stack" aria-labelledby="quick-reflection-title">
+        <p class="overline"><svg class="icon" [lucideIcon]="icons.CheckCircle2" [size]="17" aria-hidden="true"></svg> Reflection submitted</p>
+        <h1 id="quick-reflection-title">Your quick reflection</h1>
+        <p class="muted">A snapshot of the choices you made in these scenarios.</p>
+        <div class="result-metrics" aria-label="Response coverage">
+          <div><b>{{s.progress.answered}} of {{s.questionCount}}</b><span>Answered</span></div>
+          <div><b>{{s.progress.skipped}}</b><span>Skipped</span></div>
+          <div><b>{{s.progress.timedOut}}</b><span>Timed out</span></div>
+        </div>
+        @if (quick.highlights.length) {
+          <h2>Choices to reflect on</h2>
+          @for (item of quick.highlights; track $index) {
+            <article class="observation"><p>{{item.interpretation}}</p><div class="muted small">{{item.limitation}}</div></article>
+          }
+        } @else {
+          <p class="muted">Your summary contains response coverage. Reflection highlights are based on confirmed answers.</p>
+        }
+        <div class="actions"><a class="button button-outline" routerLink="/">Return home <svg class="icon" [lucideIcon]="icons.ArrowRight" [size]="16" aria-hidden="true"></svg></a></div>
+      </section>
     } @else if (done()) {
       <section class="completion panel">
         <img src="/assets/field.svg" width="285" height="285" alt="">
         <p class="overline"><svg class="icon" [lucideIcon]="icons.CheckCircle2" [size]="17" aria-hidden="true"></svg> Reflection submitted</p>
         <h1>SOUL CHALLENGE<br>COMPLETED</h1>
-        <p>Your challenge has ended. Your soul's story is still being written.</p>
-        <p class="muted">Thank you for completing Soul Challenge.</p>
+        <p>Thank you for completing Soul Challenge.</p>
+        @if (!s.deletionRequested) { <p class="muted">Your administrator can share reviewed results on this page.</p> }
         <div class="actions"><a class="button button-outline" routerLink="/">Return home <svg class="icon" [lucideIcon]="icons.ArrowRight" [size]="16" aria-hidden="true"></svg></a></div>
       </section>
     } @else if (ended()) {

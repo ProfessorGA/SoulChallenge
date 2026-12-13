@@ -43,6 +43,7 @@ public sealed class ApiTests(ApiFixture api) : IClassFixture<ApiFixture>
         Assert.Equal("InProgress", state.GetProperty("status").GetString());
         Assert.Equal("2.0.0", state.GetProperty("bankVersion").GetString());
         Assert.Equal(15, state.GetProperty("questionCount").GetInt32());
+        Assert.Equal(JsonValueKind.Null, state.GetProperty("quickReflection").ValueKind);
         Assert.False(state.GetProperty("consent").GetProperty("live").GetBoolean());
         Assert.False(state.GetProperty("consent").GetProperty("ai").GetBoolean());
         var first = state.GetProperty("question");
@@ -58,6 +59,20 @@ public sealed class ApiTests(ApiFixture api) : IClassFixture<ApiFixture>
         var db = scope.ServiceProvider.GetRequiredService<Store>();
         Assert.Equal(1, await db.Consents.CountAsync(x => x.ChallengeId == id));
         Assert.Equal(1, await db.Challenges.CountAsync(x => x.ParticipantName == input.ParticipantName.Trim()));
+
+        for (var position = 2; position <= 15; position++)
+        {
+            var question = next.GetProperty("question");
+            next = await Data(participant.PostAsJsonAsync("participant/answer", new { questionId = question.GetProperty("id"), optionIds = Selected(question) }));
+        }
+        var submitted = await Data(participant.PostAsync("participant/submit", null));
+        var quick = submitted.GetProperty("quickReflection");
+        Assert.Equal(3, quick.GetProperty("highlights").GetArrayLength());
+        Assert.False(quick.TryGetProperty("evidence", out _));
+        Assert.False(quick.TryGetProperty("ai", out _));
+        Assert.Equal(quick.GetRawText(), (await Data(participant.GetAsync("participant/session"))).GetProperty("quickReflection").GetRawText());
+        var deleted = await Data(participant.PostAsync("participant/deletion-request", null));
+        Assert.Equal(JsonValueKind.Null, deleted.GetProperty("quickReflection").ValueKind);
     }
 
     [Fact]
@@ -132,7 +147,8 @@ public sealed class ApiTests(ApiFixture api) : IClassFixture<ApiFixture>
             state = await Data(participant.PostAsJsonAsync("participant/answer", new { questionId, optionIds = Selected(q) }));
         }
         Assert.Equal(JsonValueKind.Null, state.GetProperty("question").ValueKind);
-        await Task.WhenAll(Data(participant.PostAsync("participant/submit", null)), Data(participant.PostAsync("participant/submit", null)));
+        var submissions = await Task.WhenAll(Data(participant.PostAsync("participant/submit", null)), Data(participant.PostAsync("participant/submit", null)));
+        Assert.All(submissions, result => Assert.Equal(JsonValueKind.Null, result.GetProperty("quickReflection").ValueKind));
         var report = await api.Report(admin, invite.Id);
         Assert.Equal(14, report.GetProperty("report").GetProperty("content").GetProperty("answered").GetInt32());
         Assert.Equal(JsonValueKind.Null, report.GetProperty("report").GetProperty("ai").ValueKind);

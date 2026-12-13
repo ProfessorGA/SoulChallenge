@@ -8,4 +8,6 @@ Context comparisons require two answered items with explicit bidirectional refer
 
 The administrator report and PDF include evidence and private review notes. Approved participant summaries expose coverage and reviewed observations through a short grant checked on every request. The grant controls viewing through the app. Screenshots and other copies are possible.
 
+Participants who start from the homepage see response counts and up to three item-specific highlights immediately after submission. The quick view uses the authenticated participant's submitted responses. A deletion request or archival closes that view. Reviewed results for invited participants use the administrator grant.
+
 External AI is off by default. If configured and consented to, the provider receives anonymous, allowlisted coverage and temporary reference aliases. Strict output validation maps approved references to evidence in the report. Consent is rechecked before sending and before saving, and opting out clears stored commentary. Provider terms determine how data already sent can be recalled. [AI configuration](AI_CONFIGURATION.md)

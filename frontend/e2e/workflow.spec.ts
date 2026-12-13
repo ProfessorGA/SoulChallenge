@@ -195,4 +195,14 @@ test('a participant can enter their details on the homepage and begin answering 
   await expect(page.locator('.question-progress')).toContainText('Question 2 of 15');
   await page.reload();
   await expect(page.locator('.question-progress')).toContainText('Question 2 of 15');
+  for (let position = 2; position <= 15; position++) {
+    await expect(page.locator('.question-progress')).toContainText('Question ' + position + ' of 15');
+    await page.getByRole('button', { name: 'Prefer not to answer' }).click();
+  }
+  await page.getByRole('button', { name: 'Submit Soul Challenge' }).click();
+  await expect(page.getByRole('heading', { name: 'Your quick reflection' })).toBeVisible();
+  await expect(page.getByLabel('Response coverage')).toContainText('1 of 15');
+  await expect(page.getByRole('heading', { name: 'Choices to reflect on' })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Your quick reflection' })).toBeVisible();
 });

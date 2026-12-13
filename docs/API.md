@@ -22,4 +22,6 @@ Join accepts an invitation and an optional recovery key. The browser creates the
 
 Enrollment accepts `participantName`, `recoveryKey`, `consent` and optional `accommodationSeconds` (default 30, maximum 180). With valid consent it starts a standard 15-question V2 session atomically and returns its participant token. Repeating the request with the same recovery key reuses the session. The homepage starts with live sharing and external AI disabled.
 
+After a homepage entrant submits, the participant session response includes `quickReflection.highlights` for that session. It remains available on refresh during the authenticated session unless deletion has been requested or the challenge was archived. The reviewed `/participant/results` endpoint continues to require an active reveal grant.
+
 The WebSocket hub is `/hubs/challenge`. It uses authenticated participant and administrator schemes. An administrator may watch one challenge or dashboard changes. After any event the browser fetches its scoped REST view. Events carry no response text.

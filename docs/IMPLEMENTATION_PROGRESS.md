@@ -1,5 +1,10 @@
 # Implementation progress
 
+## Quick reflection summary
+
+- Homepage participants receive response counts and up to three highlights as soon as they submit. The summary uses the participant's existing session and supports previously submitted homepage challenges. Invited participants retain the administrator-reviewed result workflow.
+- Passed 14 backend unit tests, 9 PostgreSQL integration tests, 4 Angular unit tests and 4 Chromium workflows. The tests cover immediate summary access, refresh, deletion and the invited participant's reveal gate.
+
 ## Homepage enrollment
 
 - Added a homepage form for a display name, required consent and an optional extended response window. The same submission creates the V2 session and presents the first question. Invite-based access uses its existing workflow.
