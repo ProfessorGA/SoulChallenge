@@ -1,0 +1,12 @@
+.git
+.github
+**/bin
+**/obj
+**/.state
+**/.angular
+**/node_modules
+**/dist
+frontend
+docs
+.env
+.env.*

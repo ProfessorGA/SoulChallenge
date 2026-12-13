@@ -1,0 +1,88 @@
+name: Soul Challenge CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verification:
+    name: Build and verify
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+          POSTGRES_DB: soulchallenge_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d soulchallenge_test"
+          --health-interval 5s --health-timeout 3s --health-retries 10
+    env:
+      SOUL_TEST_CONNECTION: Host=localhost;Database=soulchallenge_test;Username=postgres;SSL Mode=Disable
+      ConnectionStrings__DefaultConnection: Host=localhost;Database=soulchallenge_e2e;Username=postgres;SSL Mode=Disable
+      ASPNETCORE_ENVIRONMENT: Development
+      ASPNETCORE_URLS: http://127.0.0.1:5000
+      SOULE2E_ISOLATED: "1"
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.x
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Restore, build, audit, and test backend
+        run: |
+          dotnet restore backend/SoulChallenge.sln --locked-mode
+          dotnet test backend/SoulChallenge.sln -c Release --no-restore
+          dotnet list backend/SoulChallenge.sln package --vulnerable --include-transitive --format json > /tmp/soul-nuget-audit.json
+          jq -e '[.. | objects | select(has("vulnerabilities")) | .vulnerabilities[]] | length == 0' /tmp/soul-nuget-audit.json
+      - name: Install, audit, build, and test frontend
+        working-directory: frontend
+        run: |
+          npm ci
+          npm audit --omit=dev --audit-level=moderate
+          npm audit --audit-level=high
+          npm test
+          npm run build
+          npx playwright install --with-deps chromium
+      - name: Configure isolated browser test secrets
+        run: |
+          test_password="Qa!a1-$(openssl rand -hex 24)"
+          test_signing_key="$(openssl rand -hex 48)"
+          echo "::add-mask::$test_password"
+          echo "::add-mask::$test_signing_key"
+          {
+            echo "ADMIN_INITIAL_PASSWORD=$test_password"
+            echo "SOULE2E_PASSWORD=$test_password"
+            echo "Jwt__SigningKey=$test_signing_key"
+          } >> "$GITHUB_ENV"
+      - name: Run administrator and participant browser workflow
+        run: |
+          dotnet run --project backend/src/SoulChallenge.API -c Release --no-build --no-launch-profile -- --initialize
+          dotnet run --project backend/src/SoulChallenge.API -c Release --no-build --no-launch-profile >/tmp/soul-api.log 2>&1 &
+          (cd frontend && node e2e/serve-built.mjs > /tmp/soul-frontend.log 2>&1) &
+          for i in $(seq 1 60); do
+            if curl --fail --silent http://localhost:5000/health/ready >/dev/null && curl --fail --silent http://localhost:4200/ >/dev/null; then break; fi
+            sleep 1
+          done
+          cd frontend
+          npm run e2e
+      - name: Check Docker production build
+        run: docker build -f backend/Dockerfile -t soulchallenge-ci .
+      - name: Scan Git history for credentials
+        run: docker run --rm -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:v8.24.3 git --redact /repo

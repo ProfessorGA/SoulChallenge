@@ -1,0 +1,36 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: soulchallenge
+      POSTGRES_USER: soulchallenge
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Run scripts/setup.ps1 first}
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - soul_pg:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U soulchallenge -d soulchallenge"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      ADMIN_INITIAL_USERNAME: ${ADMIN_INITIAL_USERNAME:-Alens227}
+      ADMIN_INITIAL_PASSWORD: ${ADMIN_INITIAL_PASSWORD:-}
+      Jwt__SigningKey: ${Jwt__SigningKey:?Run scripts/setup.ps1 first}
+      ConnectionStrings__DefaultConnection: Host=postgres;Database=soulchallenge;Username=soulchallenge;Password=${POSTGRES_PASSWORD};SSL Mode=Disable
+      Application__FrontendBaseUrl: http://localhost:4200
+      Cors__AllowedOrigins__0: http://localhost:4200
+      Ai__Enabled: "false"
+    ports:
+      - "127.0.0.1:5000:8080"
+volumes:
+  soul_pg:
