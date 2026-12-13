@@ -25,6 +25,7 @@ Implemented deterministic analysis, durable jobs, optional Gemini and OpenAI-com
 
 - `bd86361` added the assessment API, database and versioned bank.
 - `275f691` added the Angular application and browser verification.
-- The deployment configuration, operational documentation and CI workflow follow in a separate commit.
-- Vercel CLI authentication was verified against the existing account. Neon and Render opened sign-in screens. Production requires an authorized database and API service before the frontend can be promoted.
+- `373c5b7` added the deployment configuration, operational documentation and CI workflow. GitHub CI passed on that application commit, including the Linux Docker build and the Git credential scan. [GitHub Actions run](https://github.com/ProfessorGA/SoulChallenge/actions/runs/49080360864)
+- Created and verified the `soul-challenge` project in the existing Vercel Hobby workspace with Angular, Node 24, the `frontend` root and `APP_ENVIRONMENT=production`. Git linking and the hosted build are pending the Render endpoint.
+- Neon and Render opened sign-in screens. The isolated production database, production migrations, Render service and production end-to-end smoke tests need authenticated hosting access. No application deployment is live.
 - See [known limitations](KNOWN_LIMITATIONS.md) and the [deployment guide](DEPLOYMENT.md) for remaining hosted checks.

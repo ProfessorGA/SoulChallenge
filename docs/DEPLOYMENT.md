@@ -51,7 +51,7 @@ Keep auto-deploy set to **After CI Checks Pass**. Render free instances can cold
 
 ## Vercel
 
-Import the same repository with root `frontend`, framework Angular, Node 24, branch `main`, install command `npm ci`, build command `npm run build` and output directory `dist/soul-challenge/browser`. Set `API_BASE_URL` to the exact HTTPS Render origin, `SIGNALR_HUB_URL` to that origin plus `/hubs/challenge`, and `APP_ENVIRONMENT=production`. The frontend build writes these public values to a runtime JSON file.
+The `soul-challenge` project is configured for root `frontend`, Angular, Node 24, install command `npm ci`, build command `npm run build` and output directory `dist/soul-challenge/browser`. Its production environment already sets `APP_ENVIRONMENT=production`. Once Render has a working HTTPS endpoint, set `API_BASE_URL` to that origin and `SIGNALR_HUB_URL` to that origin plus `/hubs/challenge`. Link the existing project to GitHub `ProfessorGA/SoulChallenge` on `main` once those values and the deployment gate are configured. The frontend build writes these public values to a runtime JSON file. [Soul Challenge Vercel project](https://vercel.com/alensaji82-1538s-projects/soul-challenge)
 
 Use Vercel Deployment Checks when available. On plans without deployment checks, turn off production Git auto-deploy and promote only after the named GitHub workflow is green. Verify the actual resulting domains and update matching Render CORS settings. [Vercel SPA rewrites](https://vercel.com/kb/guide/why-is-my-deployed-project-giving-404) · [Vercel Deployment Checks](https://vercel.com/docs/deployment-checks)
 
