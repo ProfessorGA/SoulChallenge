@@ -4,6 +4,7 @@
 
 - Added a homepage form for a display name, required consent and an optional extended response window. The same submission creates the V2 session and presents the first question. Invite-based access uses its existing workflow.
 - Passed 14 backend unit tests, 9 PostgreSQL integration tests, 4 Angular unit tests and 4 Chromium scenarios. The new tests verify enrollment retry safety, immediate access to question 1, answer progression and refresh from question 2.
+- Released `e460b61` to Render and Vercel after CI passed. The production mobile check enrolled from the homepage, answered all 15 questions, verified the administrator report and removed the synthetic challenge. [GitHub Actions](https://github.com/ProfessorGA/SoulChallenge/actions/runs/49136460080)
 
 ## V2 implementation, verification and deployment
 
