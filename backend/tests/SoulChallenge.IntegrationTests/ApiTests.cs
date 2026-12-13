@@ -1,0 +1,305 @@
+using System.Collections.Concurrent;
+using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Security.Cryptography;
+using System.Text.Json;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Npgsql;
+using SoulChallenge.API;
+using SoulChallenge.Infrastructure;
+
+namespace SoulChallenge.IntegrationTests;
+
+public sealed class ApiTests(ApiFixture api) : IClassFixture<ApiFixture>
+{
+    [Fact]
+    public async Task InvitationConsentAndConcurrentAnswersAreIsolated()
+    {
+        using var admin = await api.Admin();
+        var invite = await NewChallenge(admin);
+        var alternate = await NewChallenge(admin);
+        using var participant = await api.Join(invite.Token);
+        using var other = await api.Join(alternate.Token);
+        using var anonymous = api.Client();
+        await Expect(anonymous.GetAsync("admin/challenges"), HttpStatusCode.Unauthorized);
+        await Expect(participant.GetAsync($"admin/challenges/{invite.Id}/live"), HttpStatusCode.Unauthorized);
+        await Expect(other.GetAsync("participant/results"), HttpStatusCode.Forbidden);
+        await Expect(anonymous.PostAsJsonAsync("participant/join", new { invitationToken = invite.Token }), HttpStatusCode.Conflict);
+        await Expect(participant.PostAsJsonAsync("participant/start", new { }), HttpStatusCode.Conflict);
+        await Expect(participant.PostAsJsonAsync("participant/consent", Consent(false, false) with { Adult = false }), HttpStatusCode.BadRequest);
+        await Data(participant.PostAsJsonAsync("participant/consent", Consent(false, false)));
+        await Data(other.PostAsJsonAsync("participant/consent", Consent(true, false)));
+        var started = await Data(participant.PostAsJsonAsync("participant/start", new { }));
+        var startedOther = await Data(other.PostAsJsonAsync("participant/start", new { }));
+        var question = started.GetProperty("question");
+        var questionId = question.GetProperty("id").GetGuid();
+        Assert.Equal(30, (question.GetProperty("deadline").GetDateTimeOffset() - question.GetProperty("presentedAt").GetDateTimeOffset()).TotalSeconds);
+        Assert.Equal(questionId, (await Data(participant.GetAsync("participant/session"))).GetProperty("question").GetProperty("id").GetGuid());
+        Assert.False(question.GetProperty("options")[0].TryGetProperty("index", out _));
+        await Expect(other.PostAsJsonAsync("participant/skip", new { questionId }), HttpStatusCode.NotFound);
+        var input = new { questionId, optionIds = Selected(question) };
+        var duplicates = await Task.WhenAll(Data(participant.PostAsJsonAsync("participant/answer", input)), Data(participant.PostAsJsonAsync("participant/answer", input)));
+        Assert.All(duplicates, result => Assert.Equal(1, result.GetProperty("progress").GetProperty("answered").GetInt32()));
+        var preview = await Data(admin.GetAsync($"admin/challenges/{invite.Id}/live"));
+        Assert.Empty(preview.GetProperty("answers").EnumerateArray());
+        var sibling = await Data(admin.GetAsync($"admin/challenges/{alternate.Id}/live"));
+        Assert.Equal(startedOther.GetProperty("question").GetProperty("id").GetGuid(), sibling.GetProperty("answers")[0].GetProperty("id").GetGuid());
+        await Data(other.PostAsJsonAsync("participant/preferences", new { live = false, ai = false }));
+        Assert.Empty((await Data(admin.GetAsync($"admin/challenges/{alternate.Id}/live"))).GetProperty("answers").EnumerateArray());
+        await Data(participant.PostAsync("participant/withdraw", null));
+        Assert.Equal(0, (await Data(participant.GetAsync("participant/session"))).GetProperty("progress").GetProperty("presented").GetInt32());
+        await Data(participant.PostAsync("participant/deletion-request", null));
+        await Expect(admin.DeleteAsync($"admin/challenges/{invite.Id}"), HttpStatusCode.NoContent);
+        await Expect(participant.GetAsync("participant/session"), HttpStatusCode.Unauthorized);
+    }
+
+    [Fact]
+    public async Task FullAssessmentProducesPrivatePdfAndEnforcesRevealAndExpiry()
+    {
+        using var admin = await api.Admin();
+        var invite = await NewChallenge(admin);
+        using var participant = await api.Join(invite.Token);
+        await Data(participant.PostAsJsonAsync("participant/consent", Consent(true, false)));
+        var state = await Data(participant.PostAsJsonAsync("participant/start", new { }));
+        var ids = new HashSet<Guid>();
+        var timedOut = state.GetProperty("question").GetProperty("id").GetGuid();
+        try
+        {
+            api.Clock.ShiftSeconds(31);
+            state = await Data(participant.PostAsJsonAsync("participant/answer", new { questionId = timedOut, optionIds = Selected(state.GetProperty("question")) }));
+            Assert.Equal(1, state.GetProperty("progress").GetProperty("timedOut").GetInt32());
+            Assert.Equal(0, state.GetProperty("progress").GetProperty("answered").GetInt32());
+            await using var scope = api.Services.CreateAsyncScope();
+            var db = scope.ServiceProvider.GetRequiredService<Store>();
+            Assert.Equal(SoulChallenge.Domain.ResponseStatus.TimedOut, (await db.Presented.FindAsync(timedOut))!.Status);
+        }
+        finally { api.Clock.ShiftSeconds(0); }
+
+        for (var position = 2; position <= 15; position++)
+        {
+            var q = state.GetProperty("question");
+            Assert.Equal(position, q.GetProperty("position").GetInt32());
+            var questionId = q.GetProperty("id").GetGuid();
+            Assert.True(ids.Add(questionId));
+            state = await Data(participant.PostAsJsonAsync("participant/answer", new { questionId, optionIds = Selected(q) }));
+        }
+        Assert.Equal(JsonValueKind.Null, state.GetProperty("question").ValueKind);
+        await Task.WhenAll(Data(participant.PostAsync("participant/submit", null)), Data(participant.PostAsync("participant/submit", null)));
+        var report = await api.Report(admin, invite.Id);
+        Assert.Equal(14, report.GetProperty("report").GetProperty("content").GetProperty("answered").GetInt32());
+        Assert.Equal(JsonValueKind.Null, report.GetProperty("report").GetProperty("ai").ValueKind);
+        Assert.Equal(15, report.GetProperty("questions").GetArrayLength());
+        await Expect(participant.GetAsync($"admin/reports/{invite.Id}/pdf"), HttpStatusCode.Unauthorized);
+        await Expect(participant.GetAsync("participant/results"), HttpStatusCode.Forbidden);
+        await Data(admin.PostAsJsonAsync($"admin/reports/{invite.Id}/notes", new { text = "Private synthetic note." }));
+        var pdf = await Expect(admin.GetAsync($"admin/reports/{invite.Id}/pdf"), HttpStatusCode.OK);
+        Assert.Equal("application/pdf", pdf.Content.Headers.ContentType!.MediaType);
+        Assert.True(pdf.Headers.CacheControl!.NoStore);
+        Assert.StartsWith("%PDF", System.Text.Encoding.ASCII.GetString(await pdf.Content.ReadAsByteArrayAsync()));
+        await Expect(admin.PostAsJsonAsync($"admin/challenges/{invite.Id}/reveal", new { durationSeconds = 15 }), HttpStatusCode.Conflict);
+        await Data(admin.PostAsJsonAsync($"admin/reports/{invite.Id}/review", new { approveForReveal = true }));
+        await Data(admin.PostAsJsonAsync($"admin/challenges/{invite.Id}/reveal", new { durationSeconds = 15 }));
+        Assert.DoesNotContain("Private synthetic note", (await Data(participant.GetAsync("participant/results"))).GetRawText());
+        try
+        {
+            api.Clock.ShiftSeconds(16);
+            await Expect(participant.GetAsync("participant/results"), HttpStatusCode.Forbidden);
+        }
+        finally { api.Clock.ShiftSeconds(0); }
+        await Data(admin.PostAsJsonAsync($"admin/challenges/{invite.Id}/reveal", new { durationSeconds = 60 }));
+        await Data(participant.GetAsync("participant/results"));
+        await Data(admin.PostAsync($"admin/challenges/{invite.Id}/revoke-reveal", null));
+        await Expect(participant.GetAsync("participant/results"), HttpStatusCode.Forbidden);
+        await Data(participant.PostAsync("participant/deletion-request", null));
+        await Expect(admin.DeleteAsync($"admin/challenges/{invite.Id}"), HttpStatusCode.NoContent);
+        await Expect(admin.GetAsync($"admin/reports/{invite.Id}"), HttpStatusCode.NotFound);
+    }
+
+    [Fact]
+    public async Task RefreshRotationRevokesTheSessionOnReplay()
+    {
+        using var client = api.Client();
+        var login = await api.Login(client);
+        var refreshToken = login.GetProperty("refreshToken").GetString();
+        var replacement = await Data(client.PostAsJsonAsync("auth/refresh", new { refreshToken }));
+        await Expect(client.PostAsJsonAsync("auth/refresh", new { refreshToken }), HttpStatusCode.Unauthorized);
+        client.DefaultRequestHeaders.Authorization = new("Bearer", replacement.GetProperty("accessToken").GetString());
+        await Expect(client.GetAsync("auth/me"), HttpStatusCode.Unauthorized);
+    }
+
+    [Fact]
+    public async Task RestartRecoversCurrentQuestionAndOriginalDeadline()
+    {
+        using var admin = await api.Admin();
+        var invite = await NewChallenge(admin);
+        using var participant = await api.Join(invite.Token);
+        await Data(participant.PostAsJsonAsync("participant/consent", Consent(false, false)));
+        var question = (await Data(participant.PostAsJsonAsync("participant/start", new { }))).GetProperty("question");
+        var authorization = participant.DefaultRequestHeaders.Authorization;
+        await api.Restart();
+        using var restored = api.Client();
+        restored.DefaultRequestHeaders.Authorization = authorization;
+        var current = (await Data(restored.GetAsync("participant/session"))).GetProperty("question");
+        Assert.Equal(question.GetProperty("id").GetGuid(), current.GetProperty("id").GetGuid());
+        Assert.Equal(question.GetProperty("deadline").GetDateTimeOffset(), current.GetProperty("deadline").GetDateTimeOffset());
+    }
+
+    [Fact]
+    public async Task ExpiredInvitationAndRetiredVersionsAreEnforced()
+    {
+        using var admin = await api.Admin();
+        var expired = await NewChallenge(admin);
+        await Data(admin.PostAsync($"admin/challenges/{expired.Id}/expire", null));
+        using var anon = api.Client();
+        await Expect(anon.PostAsJsonAsync("participant/join", new { invitationToken = expired.Token }), HttpStatusCode.NotFound);
+
+        var list = await Data(admin.GetAsync("admin/questions"));
+        var source = list.GetProperty("items")[0].GetProperty("definition");
+        var code = "IT-" + Guid.NewGuid().ToString("N")[..10];
+        var first = await Data(admin.PostAsJsonAsync("admin/questions", new { code, definition = source, active = false }));
+        Assert.Equal(1, first.GetProperty("version").GetInt32());
+        var updated = await Data(admin.PutAsJsonAsync("admin/questions/" + code, new { definition = source, active = false, expectedVersion = 1 }));
+        Assert.Equal(2, updated.GetProperty("version").GetInt32());
+        await Expect(admin.PutAsJsonAsync("admin/questions/" + code, new { definition = source, active = false, expectedVersion = 1 }), HttpStatusCode.Conflict);
+    }
+
+    [Fact]
+    public async Task UnavailableAiStillProducesDeterministicReport()
+    {
+        using var admin = await api.Admin();
+        var invite = await NewChallenge(admin, 5);
+        using var participant = await api.Join(invite.Token);
+        await Data(participant.PostAsJsonAsync("participant/consent", Consent(false, true)));
+        var state = await Data(participant.PostAsJsonAsync("participant/start", new { }));
+        for (var i = 0; i < 5; i++)
+        {
+            var q = state.GetProperty("question");
+            state = await Data(participant.PostAsJsonAsync("participant/answer", new { questionId = q.GetProperty("id"), optionIds = Selected(q) }));
+        }
+        await Data(participant.PostAsync("participant/submit", null));
+        var report = await api.Report(admin, invite.Id);
+        Assert.Equal(5, report.GetProperty("report").GetProperty("content").GetProperty("answered").GetInt32());
+        Assert.Equal(JsonValueKind.Null, report.GetProperty("report").GetProperty("ai").ValueKind);
+    }
+
+    private async Task<(Guid Id, string Token)> NewChallenge(HttpClient admin, int questionCount = 15)
+    {
+        var challenge = await Data(admin.PostAsJsonAsync("admin/challenges", new { participantName = "Synthetic QA", questionCount }));
+        var id = challenge.GetProperty("id").GetGuid();
+        api.Track(id);
+        return (id, new Uri(challenge.GetProperty("invitationUrl").GetString()!).Fragment.TrimStart('#'));
+    }
+
+    private static ConsentInput Consent(bool live, bool ai) => new(true, true, true, live, ai, "1.0");
+
+    private static string[] Selected(JsonElement question)
+    {
+        var ids = question.GetProperty("options").EnumerateArray().Select(item => item.GetProperty("id").GetString()!).ToArray();
+        return question.GetProperty("type").GetString() == "PriorityRanking" ? ids : ids[..1];
+    }
+
+    internal static async Task<JsonElement> Data(Task<HttpResponseMessage> call)
+    {
+        using var response = await call;
+        var content = await response.Content.ReadAsStringAsync();
+        Assert.True(response.IsSuccessStatusCode, $"{response.StatusCode} {content}");
+        return JsonDocument.Parse(content).RootElement.Clone();
+    }
+
+    private static async Task<HttpResponseMessage> Expect(Task<HttpResponseMessage> call, HttpStatusCode status)
+    {
+        var response = await call;
+        Assert.True(response.StatusCode == status, $"Expected {status}, got {response.StatusCode} {await response.Content.ReadAsStringAsync()}");
+        return response;
+    }
+}
+
+public sealed class ApiFixture : IAsyncLifetime
+{
+    private readonly string password = "Qa!a1-" + Convert.ToHexString(RandomNumberGenerator.GetBytes(16));
+    private readonly string username = "Integration-" + Guid.NewGuid().ToString("N")[..12];
+    private readonly ConcurrentBag<Guid> challenges = [];
+    private WebApplicationFactory<Program> factory = null!;
+    public AdjustableClock Clock { get; } = new();
+    public IServiceProvider Services => factory.Services;
+
+    public async Task InitializeAsync()
+    {
+        var raw = Environment.GetEnvironmentVariable("SOUL_TEST_CONNECTION") ?? throw new InvalidOperationException("Set SOUL_TEST_CONNECTION for a dedicated PostgreSQL test database.");
+        var connection = new NpgsqlConnectionStringBuilder(raw);
+        if (!connection.Database!.Contains("test", StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("The test database name must identify a test environment.");
+        Environment.SetEnvironmentVariable("ConnectionStrings__DefaultConnection", raw);
+        Environment.SetEnvironmentVariable("Jwt__SigningKey", Convert.ToHexString(RandomNumberGenerator.GetBytes(48)));
+        Environment.SetEnvironmentVariable("ADMIN_INITIAL_USERNAME", username);
+        Environment.SetEnvironmentVariable("ADMIN_INITIAL_PASSWORD", password);
+        Environment.SetEnvironmentVariable("Ai__Enabled", "true");
+        Environment.SetEnvironmentVariable("Ai__Provider", "openai");
+        Environment.SetEnvironmentVariable("Ai__AllowExternalProcessing", "true");
+        Environment.SetEnvironmentVariable("Ai__Model", "synthetic-test-model");
+        Environment.SetEnvironmentVariable("Ai__BaseUrl", "https://synthetic.invalid/");
+        Environment.SetEnvironmentVariable("Ai__TimeoutSeconds", "2");
+        Environment.SetEnvironmentVariable("Ai__MaxRetries", "0");
+        factory = CreateFactory();
+        await Bootstrap.Initialize(factory.Services, factory.Services.GetRequiredService<Microsoft.Extensions.Configuration.IConfiguration>());
+    }
+
+    private WebApplicationFactory<Program> CreateFactory() => new WebApplicationFactory<Program>().WithWebHostBuilder(host => host.UseEnvironment("Testing")
+        .ConfigureServices(services => services.RemoveAll<TimeProvider>().AddSingleton<TimeProvider>(Clock)));
+
+    public async Task Restart()
+    {
+        await factory.DisposeAsync();
+        factory = CreateFactory();
+    }
+
+    public void Track(Guid id) => challenges.Add(id);
+    public HttpClient Client() => factory.CreateClient(new() { BaseAddress = new Uri("http://localhost/api/v1/") });
+    public Task<JsonElement> Login(HttpClient client) => ApiTests.Data(client.PostAsJsonAsync("auth/login", new { username, password }));
+    public async Task<HttpClient> Admin()
+    {
+        var client = Client();
+        var data = await Login(client);
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", data.GetProperty("accessToken").GetString());
+        return client;
+    }
+    public async Task<HttpClient> Join(string invitationToken)
+    {
+        var client = Client();
+        var data = await ApiTests.Data(client.PostAsJsonAsync("participant/join", new { invitationToken }));
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", data.GetProperty("token").GetString());
+        return client;
+    }
+    public async Task<JsonElement> Report(HttpClient admin, Guid id)
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        while (true)
+        {
+            using var response = await admin.GetAsync($"admin/reports/{id}", timeout.Token);
+            if (response.IsSuccessStatusCode) return (await response.Content.ReadFromJsonAsync<JsonElement>(timeout.Token)).Clone();
+            Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+            await Task.Delay(250, timeout.Token);
+        }
+    }
+    public async Task DisposeAsync()
+    {
+        await using var scope = Services.CreateAsyncScope();
+        var store = scope.ServiceProvider.GetRequiredService<Store>();
+        var ids = challenges.ToArray();
+        await store.Challenges.Where(x => ids.Contains(x.Id)).ExecuteDeleteAsync();
+        await store.Users.Where(x => x.UserName == username).ExecuteDeleteAsync();
+        await factory.DisposeAsync();
+    }
+}
+
+public sealed class AdjustableClock : TimeProvider
+{
+    private long offset;
+    public override DateTimeOffset GetUtcNow() => TimeProvider.System.GetUtcNow().AddSeconds(Interlocked.Read(ref offset));
+    public void ShiftSeconds(long seconds) => Interlocked.Exchange(ref offset, seconds);
+}

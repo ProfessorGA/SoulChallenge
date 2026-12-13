@@ -1,0 +1,242 @@
+using System.Security.Claims;
+using Microsoft.EntityFrameworkCore;
+using SoulChallenge.Application;
+using SoulChallenge.Domain;
+using SoulChallenge.Infrastructure;
+
+namespace SoulChallenge.API;
+
+public sealed record JoinInput(string InvitationToken, string? RecoveryKey);
+public sealed record ConsentInput(bool Adult, bool Participate, bool ShareSubmitted, bool Live, bool Ai, string Version);
+public sealed record PreferenceInput(bool Live, bool Ai);
+public sealed record StartInput(int? AccommodationSeconds);
+public sealed record AnswerInput(Guid QuestionId, string[]? OptionIds);
+public sealed record ConsentInfo(string Version, bool Adult, bool Participate, bool ShareSubmitted, bool Live, bool Ai, DateTimeOffset At);
+public sealed record ParticipantQuestion(Guid Id, int Position, string Text, QuestionType Type, int MaxSelections,
+    DateTimeOffset PresentedAt, DateTimeOffset Deadline, PublicOption[] Options);
+public sealed record PublicOption(string Id, string Text);
+public sealed record ProgressInfo(int Answered, int Skipped, int TimedOut, int Presented);
+public sealed record ParticipantState(Guid Id, string ParticipantName, string? Title, Stage Status, long Revision, int QuestionCount,
+    int QuestionSeconds, DateTimeOffset ServerTime, ConsentInfo? Consent, ParticipantQuestion? Question,
+    ProgressInfo Progress, DateTimeOffset? RevealExpiresAt, bool DeletionRequested);
+
+public sealed class FlowError(string message, int statusCode) : Exception(message)
+{
+    public int StatusCode { get; } = statusCode;
+}
+
+public sealed class ParticipantFlow(Store db, TimeProvider clock, IQuestionSelectionService selection, LiveEvents live, IConfiguration config)
+{
+    public const string ConsentVersion = "1.0";
+
+    public async Task<IResult> Join(JoinInput input, CancellationToken ct)
+    {
+        if (!Secrets.Valid(input.InvitationToken) || input.RecoveryKey is not null && !Secrets.Valid(input.RecoveryKey))
+            throw new FlowError("This invitation is unavailable.", 404);
+        var hash = Secrets.Hash(input.InvitationToken);
+        var id = await db.Challenges.Where(x => x.InvitationHash == hash).Select(x => (Guid?)x.Id).SingleOrDefaultAsync(ct);
+        if (id is null) throw new FlowError("This invitation is unavailable.", 404);
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        var challenge = await db.LockChallenge(id.Value, ct);
+        var now = clock.GetUtcNow();
+        if (challenge is null || challenge.InvitationHash != hash || challenge.InvitationExpiresAt <= now ||
+            challenge.Status is Stage.Cancelled or Stage.Archived or Stage.Expired)
+            throw new FlowError("This invitation is unavailable or has expired.", 410);
+        var token = input.RecoveryKey is { } recovery ? Secrets.ParticipantToken(challenge.Id, recovery, config) : Secrets.Generate();
+        if (challenge.Status != Stage.WaitingForParticipant)
+        {
+            var recovered = input.RecoveryKey is null ? null : await db.Sessions.FindAsync([id.Value], ct);
+            if (recovered is null || recovered.ExpiresAt <= now || recovered.TokenHash != Secrets.Hash(token))
+                throw new FlowError("This invitation has already been used.", 409);
+            return Results.Ok(new { token, id });
+        }
+        db.Sessions.Add(new() { ChallengeId = id.Value, TokenHash = Secrets.Hash(token), ExpiresAt = now.AddHours(24), LastSeen = now, OnlineUntil = now.AddSeconds(40) });
+        challenge.Status = Stage.Joined;
+        Touch(challenge, now);
+        db.Log(now, "InvitationExchanged", challenge.Id);
+        await db.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
+        await live.Publish(challenge.Id, "ParticipantJoined");
+        return Results.Ok(new { token, id });
+    }
+
+    public Task<ParticipantState> State(Guid id, CancellationToken ct) => Change(id, null, null, null, ct);
+    public Task<ParticipantState> Consent(Guid id, ConsentInput input, CancellationToken ct) => Change(id, "ConsentUpdated", (c, _, now, _) =>
+    {
+        if (c.Status is not (Stage.Joined or Stage.ConsentAccepted)) throw Conflict();
+        if (input.Version != ConsentVersion || !input.Adult || !input.Participate || !input.ShareSubmitted)
+            throw new FlowError("Confirm the current required consent statements before continuing.", 400);
+        AddConsent(c.Id, now, input.Live, input.Ai);
+        c.Status = Stage.ConsentAccepted;
+        return Task.CompletedTask;
+    }, null, ct);
+
+    public Task<ParticipantState> Preferences(Guid id, PreferenceInput input, CancellationToken ct) => Change(id, "ConsentUpdated", async (c, _, now, token) =>
+    {
+        var previous = await db.CurrentConsent(id, token);
+        if (previous is null || c.Status is Stage.Withdrawn or Stage.Cancelled or Stage.Archived or Stage.Expired) throw Conflict();
+        if (c.Status is not (Stage.ConsentAccepted or Stage.InProgress) && ((input.Live && !previous.Live) || (input.Ai && !previous.Ai)))
+            throw new FlowError("Optional permissions can only be added before submission.", 409);
+        AddConsent(id, now, input.Live, input.Ai);
+        if (previous.Ai && !input.Ai && await db.Reports.FindAsync([id], token) is { } report)
+        {
+            report.Ai = null;
+            report.AiModel = null;
+        }
+    }, null, ct);
+
+    public Task<ParticipantState> Start(Guid id, StartInput input, CancellationToken ct) => Change(id, "ChallengeStarted", async (c, history, now, token) =>
+    {
+        if (c.Status == Stage.InProgress) return;
+        if (c.Status != Stage.ConsentAccepted) throw Conflict();
+        if (input.AccommodationSeconds is { } seconds)
+        {
+            if (seconds < c.QuestionSeconds || seconds > 180) throw new FlowError("Choose a supported response window.", 400);
+            c.QuestionSeconds = seconds;
+        }
+        c.Status = Stage.InProgress;
+        c.StartedAt = now;
+        await Present(c, history, now, token);
+    }, "QuestionPresented", ct);
+
+    public Task<ParticipantState> Answer(Guid id, AnswerInput input, bool skip, CancellationToken ct) =>
+        Change(id, skip ? "ProgressUpdated" : "AnswerSubmitted", async (c, history, now, token) =>
+        {
+            if (c.Status != Stage.InProgress) throw Conflict();
+            var item = history.FirstOrDefault(x => x.Id == input.QuestionId) ?? throw new FlowError("Question unavailable.", 404);
+            if (item.Status != ResponseStatus.Presented) return;
+            if (!skip && !QuestionRules.ValidAnswer(item.Snapshot.Definition, input.OptionIds))
+                throw new FlowError("Choose a valid response before continuing.", 400);
+            item.Status = skip ? ResponseStatus.Skipped : ResponseStatus.Answered;
+            item.AnsweredAt = now;
+            item.Selected = skip ? [] : input.OptionIds!;
+            await Present(c, history, now, token);
+        }, "QuestionPresented", ct);
+
+    public Task<ParticipantState> Submit(Guid id, CancellationToken ct) => Change(id, "ChallengeSubmitted", (c, history, now, _) =>
+    {
+        if (c.SubmittedAt is not null) return Task.CompletedTask;
+        if (c.Status != Stage.InProgress || history.Count != c.QuestionCount || history.Any(x => x.Status == ResponseStatus.Presented))
+            throw Conflict();
+        c.Status = Stage.Submitted;
+        c.SubmittedAt = now;
+        db.Jobs.Add(new() { ChallengeId = id, AvailableAt = now });
+        return Task.CompletedTask;
+    }, null, ct);
+
+    public Task<ParticipantState> Withdraw(Guid id, CancellationToken ct) => Change(id, "SessionStateChanged", async (c, _, now, token) =>
+    {
+        if (c.Status == Stage.Withdrawn) return;
+        if (c.Status is not (Stage.Joined or Stage.ConsentAccepted or Stage.InProgress)) throw Conflict();
+        c.Status = Stage.Withdrawn;
+        c.InvitationHash = null;
+        db.Consents.Add(new() { ChallengeId = id, At = now, Version = ConsentVersion });
+        await db.Presented.Where(x => x.ChallengeId == id).ExecuteDeleteAsync(token);
+        db.Log(now, "ParticipantWithdrew", id);
+    }, null, ct, clearHistory: true);
+
+    public Task<ParticipantState> RequestDeletion(Guid id, CancellationToken ct) => Change(id, "SessionStateChanged", async (c, _, now, token) =>
+    {
+        if (await db.Deletions.FindAsync([id], token) is not null) return;
+        db.Deletions.Add(new() { ChallengeId = id, RequestedAt = now });
+        if (await db.CurrentConsent(id, token) is { Participate: true }) AddConsent(id, now, false, false);
+        if (await db.Reports.FindAsync([id], token) is { } report)
+        {
+            report.Ai = null;
+            report.AiModel = null;
+        }
+        if (await db.CurrentReveal(id, token) is { } reveal && reveal.IsActive(now)) reveal.RevokedAt = now;
+        db.Log(now, "ParticipantRequestedDeletion", c.Id);
+    }, "ResultAccessRevoked", ct);
+
+    public async Task<IResult> ResultsView(Guid id, CancellationToken ct)
+    {
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        var challenge = await db.LockChallenge(id, ct);
+        var now = clock.GetUtcNow();
+        var reveal = await db.CurrentReveal(id, ct);
+        var report = await db.Reports.FindAsync([id], ct);
+        if (challenge is null || challenge.Status != Stage.Completed || reveal is null || !reveal.IsActive(now) ||
+            report?.Status != ReportStatus.ApprovedForReveal || await db.Deletions.AnyAsync(x => x.ChallengeId == id, ct))
+            throw new FlowError("Results are currently private.", 403);
+        return Results.Ok(new { serverTime = now, reveal.ExpiresAt, report.Content.Dimensions, report.Content.Observations, report.Content.Comparisons, report.Content.Limitation });
+    }
+
+    public async Task Expire(Guid id, CancellationToken ct)
+    {
+        try { await Change(id, null, null, null, ct); }
+        catch (FlowError ex) when (ex.StatusCode == 404) { }
+    }
+
+    private async Task<ParticipantState> Change(Guid id, string? change, Func<Challenge, List<ChallengeQuestion>, DateTimeOffset, CancellationToken, Task>? operation,
+        string? extra, CancellationToken ct, bool clearHistory = false)
+    {
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        var c = await db.LockChallenge(id, ct) ?? throw new FlowError("Challenge unavailable.", 404);
+        var now = clock.GetUtcNow();
+        var history = await db.QuestionsFor(id, ct);
+        var priorQuestion = history.LastOrDefault();
+        var timedOut = c.Status == Stage.InProgress && priorQuestion is { Status: ResponseStatus.Presented } && priorQuestion.Deadline <= now;
+        if (timedOut)
+        {
+            priorQuestion!.Status = ResponseStatus.TimedOut;
+            await Present(c, history, now, ct);
+        }
+        if (c.Status == Stage.WaitingForParticipant && c.InvitationExpiresAt <= now)
+        {
+            c.Status = Stage.Expired;
+            c.InvitationHash = null;
+            change = "SessionStateChanged";
+        }
+        if (operation is not null) await operation(c, history, now, ct);
+        if (clearHistory) history.Clear();
+        if (timedOut || change is not null)
+        {
+            Touch(c, now);
+            await db.SaveChangesAsync(ct);
+        }
+        var consent = await db.CurrentConsent(id, ct);
+        var reveal = await db.CurrentReveal(id, ct);
+        var deletion = await db.Deletions.AnyAsync(x => x.ChallengeId == id, ct);
+        var newQuestion = history.LastOrDefault();
+        var state = new ParticipantState(id, c.ParticipantName, c.Title, c.Status, c.Revision, c.QuestionCount,
+            c.QuestionSeconds, now, consent is null ? null : Info(consent),
+            c.Status == Stage.InProgress && newQuestion is { Status: ResponseStatus.Presented } ? Public(newQuestion) : null,
+            Progress(history), reveal?.IsActive(now) == true ? reveal.ExpiresAt : null, deletion);
+        await tx.CommitAsync(ct);
+        if (timedOut) await live.Publish(id, "QuestionTimedOut");
+        if (change is not null) await live.Publish(id, change);
+        if (newQuestion is not null && newQuestion != priorQuestion) await live.Publish(id, "QuestionPresented");
+        if (extra is not null && extra != "QuestionPresented") await live.Publish(id, extra);
+        if (timedOut || change is "AnswerSubmitted" or "ProgressUpdated") await live.Publish(id, "ProgressUpdated");
+        return state;
+    }
+
+    private async Task Present(Challenge c, List<ChallengeQuestion> history, DateTimeOffset now, CancellationToken ct)
+    {
+        if (history.Count >= c.QuestionCount) return;
+        // PostgreSQL timestamps store microseconds. Return the same deadline before and after reload.
+        now = now.AddTicks(-(now.Ticks % 10));
+        var bank = await db.Questions.Where(x => x.Active)
+            .Join(db.Versions, q => new { Code = q.Code, Version = q.CurrentVersion }, v => new { Code = v.QuestionCode, v.Version },
+                (_, v) => new QuestionSnapshot(v.QuestionCode, v.Version, v.Definition)).ToListAsync(ct);
+        var template = await db.Templates.FindAsync([c.TemplateId], ct);
+        var q = selection.Select(c.Id, c.QuestionCount, c.Adaptive, template?.Focus ?? [], bank, history);
+        var item = new ChallengeQuestion { ChallengeId = c.Id, Position = history.Count + 1, Snapshot = q, PresentedAt = now, Deadline = now.AddSeconds(c.QuestionSeconds) };
+        db.Presented.Add(item);
+        history.Add(item);
+    }
+
+    private void AddConsent(Guid id, DateTimeOffset now, bool liveSharing, bool ai) =>
+        db.Consents.Add(new() { ChallengeId = id, At = now, Adult = true, Participate = true, ShareSubmitted = true, Version = ConsentVersion, Live = liveSharing, Ai = ai });
+
+    public static Guid Id(ClaimsPrincipal principal) => Secrets.TryId(principal, "challenge", out var id) ? id : throw new FlowError("Session expired.", 401);
+    public static ProgressInfo Progress(IReadOnlyList<ChallengeQuestion> list) => new(
+        list.Count(x => x.Status == ResponseStatus.Answered), list.Count(x => x.Status == ResponseStatus.Skipped),
+        list.Count(x => x.Status == ResponseStatus.TimedOut), list.Count);
+    public static ConsentInfo Info(ConsentRevision c) => new(c.Version, c.Adult, c.Participate, c.ShareSubmitted, c.Live, c.Ai, c.At);
+    public static ParticipantQuestion Public(ChallengeQuestion q) => new(q.Id, q.Position, q.Snapshot.Definition.Text, q.Snapshot.Definition.Type,
+        q.Snapshot.Definition.MaxSelections, q.PresentedAt, q.Deadline, q.Snapshot.Definition.Options.Select(x => new PublicOption(x.Id, x.Text)).ToArray());
+    public static FlowError Conflict() => new("That action is unavailable at this stage of the challenge.", 409);
+    public static void Touch(Challenge c, DateTimeOffset now) { c.LastActivity = now; c.Revision++; }
+}
