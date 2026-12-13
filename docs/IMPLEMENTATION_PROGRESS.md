@@ -4,6 +4,7 @@
 
 - Homepage participants receive response counts and up to three highlights as soon as they submit. The summary uses the participant's existing session and supports previously submitted homepage challenges. Invited participants retain the administrator-reviewed result workflow.
 - Passed 14 backend unit tests, 9 PostgreSQL integration tests, 4 Angular unit tests and 4 Chromium workflows. The tests cover immediate summary access, refresh, deletion and the invited participant's reveal gate.
+- Deployed `456d235` to Render and Vercel after CI passed. A production mobile test completed all 15 questions, checked the immediate summary and its recovery on refresh, verified the separate administrator report, and removed the synthetic challenge. [GitHub Actions](https://github.com/ProfessorGA/SoulChallenge/actions/runs/49140257160)
 
 ## Homepage enrollment
 
