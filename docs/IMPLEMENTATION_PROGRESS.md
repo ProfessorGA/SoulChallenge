@@ -1,11 +1,14 @@
 # Implementation progress
 
-## V2 implementation and local verification
+## V2 implementation, verification and deployment
 
 - Imported the 150 supplied questions across 15 categories. Migration `20261213095930_AddVersionedV2QuestionBank` adds bank metadata and selection history. A PostgreSQL migration test preserved V1 answers and reports and verified an idempotent V2 import.
 - Verified 1,000 distinct question sets and sequences across 1,000 standard simulations. Maximum overlap was 14 of 15 questions, with zero simulated final-set fallbacks. Two simultaneous test sessions with the same seed kept their first 14 selections and reserved different final sets.
 - Passed 14 backend unit tests, 8 PostgreSQL integration tests, 4 Angular unit tests and 3 Chromium workflows. Built the Angular production bundle and ASP.NET Core Release binaries. Chromium verified the exact standard format quotas, multiple-selection exclusivity, keyboard ranking, live sharing, reconnection, PDF download and result expiry.
 - NuGet and npm production audits found zero vulnerable packages. The npm build-dependency audit reported 14 moderate advisories and zero high or critical advisories. See [production deployment](DEPLOYMENT.md) for release operations.
+- GitHub Actions passed for `02e72c4`, including the Linux Docker build, credential scan and isolated Chromium suite. [GitHub Actions run](https://github.com/ProfessorGA/SoulChallenge/actions/runs/49133206886)
+- Applied the additive migration to the existing Neon database. Verified TLS certificate and hostname checks, runtime access to selection history, 104 original questions and all 150 active V2 questions with immutable initial versions. Render deployed the verified commit and the matching Vercel build was promoted.
+- The public deployment passed the full Chromium smoke workflow from administrator sign-in through a standard 15-question V2 assessment, SignalR reconnect, evidence and PDF, and result reveal and revocation. The synthetic invitation and its assessment data were removed. [Live site](https://soul-challenge.vercel.app/)
 
 ## Foundation and persistence
 
