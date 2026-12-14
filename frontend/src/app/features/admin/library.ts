@@ -39,7 +39,7 @@ export class Library {
   readonly selection = signal<SelectionPreview | null>(null);
   search = '';
   category = '';
-  bankVersion = '2.0.0';
+  bankVersion = '3.0.0';
   private loadOperation = 0;
 
   readonly template = this.fb.group({name: ['', [Validators.required, Validators.maxLength(100)]],
@@ -85,7 +85,9 @@ export class Library {
   preview(templateId?: string) {
     this.selection.set(null);
     void this.save(async () => {
-      this.selection.set(await this.api.get<SelectionPreview>('admin/questions/preview' + query({ templateId })));
+      this.selection.set(await this.api.get<SelectionPreview>('admin/questions/preview' + query({
+        templateId, bankVersion: this.page === 'questions' && this.bankVersion === '2.0.0' ? '2.0.0' : '3.0.0',
+      })));
       return '';
     });
   }

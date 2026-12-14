@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using Microsoft.Extensions.Caching.Memory;
 using Microsoft.EntityFrameworkCore;
 using SoulChallenge.Application;
 using SoulChallenge.Domain;
@@ -11,7 +12,8 @@ namespace SoulChallenge.API;
 public sealed record BankSeed(string BankVersion, BankSeedQuestion[] Questions);
 public sealed record BankSeedQuestion(string Code, int Version, QuestionDefinition Definition);
 
-public sealed class QuestionBankService(Store db, AdaptiveQuestionEngine engine, IQuestionSelectionService legacy)
+public sealed class QuestionBankService(Store db, AdaptiveQuestionEngine engine, AdaptiveAssessmentEngine v3,
+    IQuestionSelectionService legacy, IMemoryCache cache)
 {
     public Task<List<QuestionSnapshot>> Active(string version, CancellationToken ct) => db.Questions
         .Where(q => q.BankVersion == version && q.Active)
@@ -27,19 +29,31 @@ public sealed class QuestionBankService(Store db, AdaptiveQuestionEngine engine,
     public async Task Validate(string version, int count, CancellationToken ct)
     {
         var items = await Active(version, ct);
-        if (version == BankVersions.V2) EnsureFeasible(engine, count, items);
+        if (version == BankVersions.V3)
+        {
+            if (count != AdaptiveAssessmentEngine.Length) throw new FlowError("Standard V3 challenges use exactly 30 questions.", 400);
+            EnsureV3(items);
+        }
+        else if (version == BankVersions.V2) EnsureFeasible(engine, count, items);
         else if (items.Count < count) throw new FlowError("The active legacy bank has too few questions.", 409);
+    }
+
+    public void EnsureV3(IReadOnlyList<QuestionSnapshot> pool)
+    {
+        try { v3.Validate(pool); }
+        catch (QuestionConfigurationException ex) { throw new FlowError(ex.Message, 409); }
     }
 
     public async Task Pin(Challenge challenge, CancellationToken ct)
     {
-        if (challenge.BankVersion != BankVersions.V2 || challenge.SelectionPool is not null) return;
-        var pool = await Active(BankVersions.V2, ct);
+        if (challenge.BankVersion == BankVersions.V1 || challenge.SelectionPool is not null) return;
+        var pool = await Active(challenge.BankVersion, ct);
         var template = await db.Templates.FindAsync([challenge.TemplateId], ct);
         var focus = Focus(template?.Focus ?? []);
-        EnsureFeasible(engine, challenge.QuestionCount, pool, focus);
+        if (challenge.BankVersion == BankVersions.V3) EnsureV3(pool);
+        else EnsureFeasible(engine, challenge.QuestionCount, pool, focus);
         challenge.SelectionSeed ??= RandomNumberGenerator.GetBytes(32);
-        challenge.SelectionPool = new(pool.Select(q => new PinnedQuestion(q.Code, q.Version)).ToArray(), focus);
+        challenge.SelectionPool = new(pool.OrderBy(q => q.Code, StringComparer.Ordinal).Select(q => new PinnedQuestion(q.Code, q.Version)).ToArray(), focus);
     }
 
     public async Task<QuestionSnapshot> Select(Challenge challenge, IReadOnlyList<ChallengeQuestion> history,
@@ -53,17 +67,26 @@ public sealed class QuestionBankService(Store db, AdaptiveQuestionEngine engine,
         }
 
         var pin = challenge.SelectionPool ?? throw new InvalidOperationException("A V2 challenge must have a pinned bank.");
-        var wanted = pin.Questions.ToDictionary(x => x.Code, x => x.Version, StringComparer.Ordinal);
-        var ids = wanted.Keys.ToArray();
-        var all = await db.Versions.AsNoTracking().Where(x => ids.Contains(x.QuestionCode))
-            .Select(x => new QuestionSnapshot(x.QuestionCode, x.Version, x.Definition, BankVersions.V2)).ToListAsync(ct);
-        var pool = all.Where(x => wanted[x.Code] == x.Version).ToArray();
-        if (pool.Length != wanted.Count) throw new InvalidOperationException("An immutable question version is missing.");
-        var use = await reservations.RecentUse(ct);
-        QuestionSnapshot Pick(IReadOnlySet<string>? excluded) => engine.Select(challenge.SelectionSeed!, challenge.QuestionCount,
-            challenge.Adaptive, pin.Focus, pool, history, use, excluded);
+        var key = challenge.BankVersion + "/" + QuestionSelectionHistoryService.Fingerprint(pin.Questions.Select(x => $"{x.Code}.v{x.Version}"), false);
+        var pool = (await cache.GetOrCreateAsync(key, async entry =>
+        {
+            entry.AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(20);
+            var wanted = pin.Questions.ToDictionary(x => x.Code, x => x.Version, StringComparer.Ordinal);
+            var ids = wanted.Keys.ToArray();
+            // This projection captures the bank version as a value, independent of EF tracked state.
+            var version = challenge.BankVersion;
+            var all = await db.Versions.AsNoTracking().Where(x => ids.Contains(x.QuestionCode))
+                .Select(x => new QuestionSnapshot(x.QuestionCode, x.Version, x.Definition, version)).ToListAsync(ct);
+            var selected = all.Where(x => wanted[x.Code] == x.Version).ToArray();
+            if (selected.Length != wanted.Count) throw new InvalidOperationException("An immutable question version is missing.");
+            return selected;
+        }))!;
+        var use = await reservations.RecentUse(challenge.BankVersion, ct);
+        QuestionSnapshot Pick(IReadOnlySet<string>? excluded) => challenge.BankVersion == BankVersions.V3
+            ? v3.Select(challenge.SelectionSeed!, challenge.Adaptive, pin.Focus, pool, history, use, excluded)
+            : engine.Select(challenge.SelectionSeed!, challenge.QuestionCount, challenge.Adaptive, pin.Focus, pool, history, use, excluded);
         return history.Count + 1 == challenge.QuestionCount
-            ? await reservations.Last(challenge.Id, now, history, Pick, ct)
+            ? await reservations.Last(challenge.Id, challenge.BankVersion, now, history, Pick, ct)
             : Pick(null);
     }
 
@@ -116,16 +139,41 @@ public sealed class QuestionBankService(Store db, AdaptiveQuestionEngine engine,
         }
     }
 
-    public static async Task SeedV2(Store db, CancellationToken ct)
+    public static Task SeedV2(Store db, CancellationToken ct) => SeedBank(db, BankVersions.V2, "questions.v2.json", ValidateSeed, ct);
+
+    public static Task SeedV3(Store db, CancellationToken ct) => SeedBank(db, BankVersions.V3, "questions.v3.json", ValidateV3Seed, ct);
+
+    public static void ValidateV3Seed(BankSeed seed)
     {
-        await using var source = File.OpenRead(Path.Combine(AppContext.BaseDirectory, "Seed", "questions.v2.json"));
+        var questions = seed.Questions;
+        var ids = questions.Select(x => x.Code).ToHashSet(StringComparer.Ordinal);
+        if (seed.BankVersion != BankVersions.V3 || questions.Length < 300 || ids.Count != questions.Length ||
+            questions.Select(q => q.Definition.Text.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).Count() != questions.Length ||
+            questions.Count(q => q.Definition.V3?.InheritedFrom is not null) != 150 ||
+            questions.Select(q => q.Definition.V3?.InheritedFrom).OfType<string>().Distinct(StringComparer.Ordinal).Count() != 150)
+            throw new InvalidOperationException("The V3 bank requires at least 300 distinct items, including 150 distinct inherited scenarios.");
+        foreach (var item in questions)
+        {
+            if (item.Version != 1 || !item.Code.StartsWith("SC3-", StringComparison.Ordinal) ||
+                !QuestionRules.Valid(item.Definition, BankVersions.V3) ||
+                !item.Definition.Options.Select(x => x.Id).SequenceEqual(Enumerable.Range(0, item.Definition.Options.Length).Select(i => ((char)('A' + i)).ToString())) ||
+                item.Definition.RelatedIds is not { Length: > 0 } related ||
+                related.Distinct(StringComparer.Ordinal).Count() != related.Length || related.Any(x => x == item.Code || !ids.Contains(x)))
+                throw new InvalidOperationException($"Invalid bilingual V3 definition for {item.Code}.");
+        }
+        new AdaptiveAssessmentEngine().Validate(questions.Select(q => new QuestionSnapshot(q.Code, q.Version, q.Definition, seed.BankVersion)).ToArray());
+    }
+
+    private static async Task SeedBank(Store db, string expectedVersion, string fileName, Action<BankSeed> validate, CancellationToken ct)
+    {
+        await using var source = File.OpenRead(Path.Combine(AppContext.BaseDirectory, "Seed", fileName));
         var seed = await JsonSerializer.DeserializeAsync<BankSeed>(source, Store.Json, ct)
-            ?? throw new InvalidOperationException("The V2 question source is missing.");
-        ValidateSeed(seed);
+            ?? throw new InvalidOperationException("The versioned question source is missing.");
+        validate(seed);
         var codes = seed.Questions.Select(x => x.Code).ToArray();
         var existing = await db.Questions.Where(x => codes.Contains(x.Code)).Select(x => new { x.Code, x.BankVersion }).ToListAsync(ct);
-        if (existing.Any(x => x.BankVersion != BankVersions.V2))
-            throw new InvalidOperationException("A pre-existing question conflicts with a reserved V2 code.");
+        if (existing.Any(x => x.BankVersion != expectedVersion))
+            throw new InvalidOperationException("A pre-existing question conflicts with a reserved bank code.");
         var ids = existing.Select(x => x.Code).ToHashSet(StringComparer.Ordinal);
         foreach (var item in seed.Questions.Where(x => !ids.Contains(x.Code)))
             db.Questions.Add(new() { Code = item.Code, BankVersion = seed.BankVersion, CurrentVersion = item.Version,
@@ -134,24 +182,24 @@ public sealed class QuestionBankService(Store db, AdaptiveQuestionEngine engine,
         await db.SaveChangesAsync(ct);
         var imported = await db.Versions.AsNoTracking().Where(x => codes.Contains(x.QuestionCode) && x.Version == 1)
             .Select(x => new BankSeedQuestion(x.QuestionCode, x.Version, x.Definition)).ToListAsync(ct);
-        ValidateSeed(new(seed.BankVersion, imported.ToArray()));
+        validate(new(seed.BankVersion, imported.ToArray()));
         var serialized = imported.ToDictionary(x => x.Code, x => JsonSerializer.Serialize(x.Definition, Store.Json), StringComparer.Ordinal);
         if (seed.Questions.Any(x => serialized[x.Code] != JsonSerializer.Serialize(x.Definition, Store.Json)))
-            throw new InvalidOperationException("An imported V2 version differs from its supplied source.");
+            throw new InvalidOperationException("An imported version differs from its supplied source.");
     }
 }
 
 public sealed class QuestionSelectionHistoryService(Store db)
 {
-    public async Task<Dictionary<string, int>> RecentUse(CancellationToken ct)
+    public async Task<Dictionary<string, int>> RecentUse(string bankVersion, CancellationToken ct)
     {
-        var recent = await db.SelectionHistory.Where(x => x.BankVersion == BankVersions.V2 && x.CompletedAt != null)
+        var recent = await db.SelectionHistory.Where(x => x.BankVersion == bankVersion && x.CompletedAt != null)
             .OrderByDescending(x => x.CompletedAt).ThenBy(x => x.ChallengeId).Take(100).Select(x => x.QuestionCodes).ToListAsync(ct);
         return recent.SelectMany(x => x).GroupBy(x => x, StringComparer.Ordinal)
             .ToDictionary(x => x.Key, x => x.Count(), StringComparer.Ordinal);
     }
 
-    public async Task<QuestionSnapshot> Last(Guid id, DateTimeOffset now, IReadOnlyList<ChallengeQuestion> history,
+    public async Task<QuestionSnapshot> Last(Guid id, string bankVersion, DateTimeOffset now, IReadOnlyList<ChallengeQuestion> history,
         Func<IReadOnlySet<string>?, QuestionSnapshot> pick, CancellationToken ct)
     {
         await db.Database.ExecuteSqlRawAsync("SELECT pg_advisory_xact_lock(716291006)", ct);
@@ -178,7 +226,7 @@ public sealed class QuestionSelectionHistoryService(Store db)
         if (reused) selected = first;
         string[] codes = [..prefix, selected.Code];
         var set = Fingerprint(codes, ordered: false);
-        db.SelectionHistory.Add(new() { ChallengeId = id, QuestionCodes = codes, ReservedAt = now, ReusedSet = reused,
+        db.SelectionHistory.Add(new() { ChallengeId = id, BankVersion = bankVersion, QuestionCodes = codes, ReservedAt = now, ReusedSet = reused,
             SequenceFingerprint = Fingerprint(codes, ordered: true), SetFingerprint = set,
             ReservationKey = reused ? Fingerprint([set, id.ToString("N")], ordered: true) : set });
         return selected;

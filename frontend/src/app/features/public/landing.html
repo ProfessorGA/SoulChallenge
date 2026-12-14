@@ -1,27 +1,29 @@
-<a class="skip-link" href="#main">Skip to content</a>
-<header class="public-header">
+<a class="skip-link" href="#main">{{t('Skip to content','ഉള്ളടക്കത്തിലേക്ക്')}}</a>
+<header class="public-header" [attr.lang]="locale.language()">
   <div class="public-inner">
     <sc-brand />
     <nav aria-label="Main navigation">
-      <a href="#how-it-works">How it works</a>
-      <a routerLink="/privacy">Privacy</a>
+      <a href="#how-it-works">{{t('How it works','എങ്ങനെ പ്രവർത്തിക്കുന്നു')}}</a>
+      <a routerLink="/privacy">{{t('Privacy','സ്വകാര്യത')}}</a>
     </nav>
-    <a class="button button-outline login-link" routerLink="/admin/login"><svg class="icon" [lucideIcon]="icons.LockKeyhole" [size]="15" aria-hidden="true"></svg> Admin login <svg class="icon login-arrow" [lucideIcon]="icons.ArrowRight" [size]="16" aria-hidden="true"></svg></a>
+    <div class="actions landing-header-actions"><sc-language-switch [language]="locale.language()" (changeLanguage)="locale.set($event)" />
+      <a class="button button-outline login-link" routerLink="/admin/login"><svg class="icon" [lucideIcon]="icons.LockKeyhole" [size]="15" aria-hidden="true"></svg> {{t('Admin login','അഡ്മിൻ പ്രവേശനം')}} <svg class="icon login-arrow" [lucideIcon]="icons.ArrowRight" [size]="16" aria-hidden="true"></svg></a>
+    </div>
   </div>
 </header>
-<main id="main">
+<main id="main" [attr.lang]="locale.language()">
   <section class="hero">
     <div class="hero-grid" aria-hidden="true"></div>
     <div class="hero-inner">
       <div class="hero-copy">
-        <p class="overline"><span class="beacon"></span> A guided reflection</p>
+        <p class="overline"><span class="beacon"></span> {{t('A guided reflection','ചിന്തയിലേക്കൊരു വഴികാട്ടി')}}</p>
         <h1 aria-label="Soul Challenge"><span>SOUL</span><span>CHALLENGE<span class="hero-period">.</span></span></h1>
-        <p class="hero-tagline">Discover the person within.</p>
-        <p class="hero-description">Every decision reflects a perspective. Explore the values that shape how you think, respond, and connect with others.</p>
+        <p class="hero-tagline">{{t('Discover the person within.','നിങ്ങളിലെ വ്യക്തിയെ കണ്ടെത്തുക.')}}</p>
+        <p class="hero-description">{{t('Every decision reflects a perspective. Explore the values that shape how you think, respond, and connect with others.','ഓരോ തീരുമാനവും ഒരു കാഴ്ചപ്പാട് വെളിപ്പെടുത്തുന്നു. നിങ്ങളുടെ ചിന്തയെയും പ്രതികരണങ്ങളെയും ബന്ധങ്ങളെയും സ്വാധീനിക്കുന്ന മൂല്യങ്ങൾ കണ്ടെത്തുക.')}}</p>
         <div class="hero-actions">
-          <a class="button button-primary" href="#start">Start the challenge <svg class="icon" [lucideIcon]="icons.ArrowDown" [size]="17" aria-hidden="true"></svg></a>
-          <a class="text-link" href="#how-it-works">Explore the experience <svg class="icon" [lucideIcon]="icons.ArrowDown" [size]="16" aria-hidden="true"></svg></a>
-          @if (canResume) { <a class="text-link" routerLink="/challenge">Resume challenge <svg class="icon" [lucideIcon]="icons.ArrowRight" [size]="16" aria-hidden="true"></svg></a> }
+          <a class="button button-primary" href="#start">{{t('Start the challenge','ചലഞ്ച് തുടങ്ങുക')}} <svg class="icon" [lucideIcon]="icons.ArrowDown" [size]="17" aria-hidden="true"></svg></a>
+          <a class="text-link" href="#how-it-works">{{t('Explore the experience','എങ്ങനെ പ്രവർത്തിക്കുന്നു')}} <svg class="icon" [lucideIcon]="icons.ArrowDown" [size]="16" aria-hidden="true"></svg></a>
+          @if (canResume) { <a class="text-link" routerLink="/challenge">{{t('Resume challenge','ചലഞ്ച് തുടരുക')}} <svg class="icon" [lucideIcon]="icons.ArrowRight" [size]="16" aria-hidden="true"></svg></a> }
         </div>
       </div>
       <figure class="hero-art" aria-hidden="true">
@@ -32,37 +34,38 @@
   </section>
   <section class="enrollment public-inner" id="start" aria-labelledby="start-title">
     <div class="enrollment-intro">
-      <h2 id="start-title">Start your Soul Challenge</h2>
-      <p>Choose a display name. You’ll begin with question 1 of 15 after you submit this form.</p>
-      <p>You can skip a question or withdraw before submitting your answers. Read the <a class="text-link" routerLink="/privacy" target="_blank" rel="noopener">privacy notice</a> before you start.</p>
+      <h2 id="start-title">{{t('Start your Soul Challenge','നിങ്ങളുടെ Soul Challenge തുടങ്ങുക')}}</h2>
+      <p>{{t('Enter a display name to begin a 30-question reflection.','30 ചോദ്യങ്ങളുള്ള വിലയിരുത്തൽ തുടങ്ങാൻ ഒരു പ്രദർശന നാമം നൽകുക.')}}</p>
+      <p>{{t('You can skip questions or withdraw before submitting.','ചോദ്യങ്ങൾ ഒഴിവാക്കാം. സമർപ്പിക്കുന്നതിനു മുമ്പ് പിന്മാറാം.')}} <a class="text-link" routerLink="/privacy" target="_blank" rel="noopener">{{t('Privacy notice','സ്വകാര്യതാ അറിയിപ്പ്')}}</a></p>
     </div>
     <form class="panel stack enrollment-form" [formGroup]="form" (ngSubmit)="start()" [attr.aria-busy]="busy()">
-      <label class="field">Display name<input formControlName="participantName" maxlength="80" autocomplete="nickname" placeholder="e.g. Jamie" required></label>
-      <label class="field">Time per question
-        <select formControlName="accommodationSeconds">
-          <option [ngValue]="30">30 seconds</option>
-          @for (seconds of [60, 90, 120, 180]; track seconds) { <option [ngValue]="seconds">{{seconds}} seconds</option> }
+      <label class="field">{{t('Display name','പ്രദർശന നാമം')}}<input formControlName="participantName" maxlength="80" autocomplete="nickname" [placeholder]="t('e.g. Jamie','ഉദാ. മീര')" required></label>
+      <label class="field">{{t('Time per question','ഓരോ ചോദ്യത്തിനുമുള്ള സമയം')}}
+        <select formControlName="timingMode">
+          <option value="Standard">{{t('Standard (30–60 seconds)','സാധാരണം (30–60 സെക്കൻഡ്)')}}</option>
+          <option value="Extended">{{t('Extended (60–120 seconds)','അധിക സമയം (60–120 സെക്കൻഡ്)')}}</option>
+          <option value="Untimed">{{t('Untimed','സമയപരിധിയില്ല')}}</option>
         </select>
       </label>
       <fieldset formGroupName="consent">
-        <legend>Required consent</legend>
-        <label class="check"><input type="checkbox" formControlName="adult"> I am 18 years of age or older.</label>
-        <label class="check"><input type="checkbox" formControlName="participate"> I freely consent to participate.</label>
-        <label class="check"><input type="checkbox" formControlName="shareSubmitted"> I consent to administrator access to my submitted answers.</label>
+        <legend>{{t('Required consent','നിർബന്ധമായ സമ്മതം')}}</legend>
+        <label class="check"><input type="checkbox" formControlName="adult"> {{t('I am 18 years of age or older.','എനിക്ക് 18 വയസ്സോ അതിൽ കൂടുതലോ ഉണ്ട്.')}}</label>
+        <label class="check"><input type="checkbox" formControlName="participate"> {{t('I freely consent to participate.','പങ്കെടുക്കാൻ ഞാൻ സ്വമേധയാ സമ്മതിക്കുന്നു.')}}</label>
+        <label class="check"><input type="checkbox" formControlName="shareSubmitted"> {{t('I consent to administrator access to my submitted answers.','സമർപ്പിച്ച ഉത്തരങ്ങൾ അഡ്മിന് കാണാൻ ഞാൻ സമ്മതിക്കുന്നു.')}}</label>
       </fieldset>
       @if (error()) { <p class="notice error" role="alert">{{error()}}</p> }
-      <div class="actions"><button class="button button-primary" type="submit" [disabled]="busy()">{{busy() ? 'Starting…' : 'Begin answering'}} <svg class="icon" [lucideIcon]="icons.ArrowRight" [size]="17" aria-hidden="true"></svg></button></div>
+      <div class="actions"><button class="button button-primary" type="submit" [disabled]="busy()">{{busy() ? t('Starting…','തുടങ്ങുന്നു…') : t('Begin answering','ഉത്തരം നൽകിത്തുടങ്ങുക')}} <svg class="icon" [lucideIcon]="icons.ArrowRight" [size]="17" aria-hidden="true"></svg></button></div>
     </form>
   </section>
   <section class="how public-inner" id="how-it-works">
     <div class="how-intro">
       <p class="overline"><span class="short-line"></span> How it works</p>
-      <h2>Reflection in three steps.</h2>
-      <p>Fifteen adaptive scenarios. A chance to pause and consider what matters to you.</p>
+      <h2>{{t('Reflection in three steps.','മൂന്ന് ഘട്ടങ്ങളിലായി വിലയിരുത്തൽ.')}}</h2>
+      <p>{{t('Thirty adaptive scenarios in English and Malayalam.','ഇംഗ്ലീഷിലും മലയാളത്തിലുമായി 30 ചോദ്യങ്ങൾ.')}}</p>
     </div>
     <div class="step-grid">
       @for (step of steps; track step.title) {
-        <article><div class="step-icon"><svg class="icon" [lucideIcon]="step.icon" [size]="22" aria-hidden="true"></svg></div><h3>{{step.title}}</h3><p>{{step.text}}</p></article>
+        <article><div class="step-icon"><svg class="icon" [lucideIcon]="step.icon" [size]="22" aria-hidden="true"></svg></div><h3>{{t(step.title[0],step.title[1])}}</h3><p>{{t(step.text[0],step.text[1])}}</p></article>
       }
     </div>
   </section>

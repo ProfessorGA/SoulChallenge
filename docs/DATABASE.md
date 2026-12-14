@@ -1,5 +1,7 @@
 # PostgreSQL schema
 
+V3 adds language, timing mode, one-use translation allowance, preliminary analysis and revision-bound approval and reveal columns. Immutable questions keep bilingual text and interpretation metadata together in JSONB. The final report stores both deterministic narratives and response-specific evidence in its existing content aggregate. A bounded optional live AI preview has a claim timestamp and an indexed due time. Initial V1/V2 rows continue to use their existing formats and deadlines.
+
 | Tables | Purpose and constraints |
 |---|---|
 | Identity tables and RefreshTokens | Identity users and roles. Refresh grants use a unique SHA-256 hash, session ID, expiry and revocation. |

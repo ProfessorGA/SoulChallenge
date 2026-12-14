@@ -24,6 +24,9 @@ export class QuestionEditor {
   readonly types = computed(() => questionTypes.filter(type => this.v2() ? type !== 'Likert' : type !== 'Reflection'));
   readonly error = signal('');
   readonly busy = signal(false);
+  readonly message = signal('');
+  readonly translatedText = this.fb.control('', [Validators.required, Validators.maxLength(900)]);
+  readonly translationReviewed = this.fb.control(false);
   readonly options = this.fb.array([this.option('A'), this.option('B')]);
   readonly form = this.fb.group({
     code: ['', Validators.pattern(/^[A-Za-z0-9-]{2,48}$/)], text: ['', [Validators.required, Validators.maxLength(900)]],
@@ -41,6 +44,7 @@ export class QuestionEditor {
       index: this.fb.control<number | null>(item?.index ?? null, [Validators.min(0), Validators.max(100)]),
       branch: this.fb.control<Category | null>(item?.branch ?? null),
       tag: this.fb.control<string | null>(item?.tag ?? null), exclusive: [item?.exclusive ?? false],
+      malayalam: [item?.malayalam ?? '', Validators.maxLength(360)],
     });
   }
   add() {
@@ -54,6 +58,8 @@ export class QuestionEditor {
       const row = await this.api.get<BankQuestion>('admin/questions/' + this.id);
       this.row.set(row);
       const q = row.definition;
+      this.translatedText.setValue(q.v3?.malayalam ?? '');
+      this.translationReviewed.setValue(q.v3?.translationStatus === 'Reviewed');
       this.form.patchValue({...q, code: row.code, active: row.active, group: q.group ?? '',
         related: q.relatedIds?.join(', ') ?? '', themes: q.themes?.join(', ') ?? ''});
       this.options.clear();
@@ -90,6 +96,23 @@ export class QuestionEditor {
       if (this.id) await this.api.put('admin/questions/' + this.id, body);
       else await this.api.post('admin/questions', body);
       await this.router.navigate(['/admin/question-bank']);
+    } catch (error) { this.error.set(errorText(error)); }
+    finally { this.busy.set(false); }
+  }
+
+  async saveTranslation() {
+    const row = this.row();
+    if (!row?.definition.v3 || this.translatedText.invalid || this.busy()) return;
+    this.busy.set(true);
+    this.error.set('');
+    this.message.set('');
+    try {
+      const options = Object.fromEntries(this.options.getRawValue().map(option => [option.id, option.malayalam]));
+      await this.api.put('admin/questions/' + row.code + '/translation', {
+        expectedVersion: row.version, text: this.translatedText.value, options, reviewed: this.translationReviewed.value,
+      });
+      await this.load();
+      this.message.set('Translation saved as a new question version.');
     } catch (error) { this.error.set(errorText(error)); }
     finally { this.busy.set(false); }
   }

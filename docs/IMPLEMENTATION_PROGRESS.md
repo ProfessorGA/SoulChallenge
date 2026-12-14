@@ -1,5 +1,13 @@
 # Implementation progress
 
+## V3 bilingual assessment
+
+- Added 300 English and Malayalam questions with 1,214 bilingual answer options. V3 keeps all 150 inherited V2 questions and adds 150 distinct scenarios. The original V1 and V2 banks remain available. The Malayalam drafts are identified in the translation review queue.
+- Verified 1,000 distinct 30-question sets and sequences in 1,000 simulations. The largest recent overlap was 17 questions and no simulation used final-set fallback. Each session met the phase and question format quotas.
+- Passed 19 backend unit tests, 10 PostgreSQL integration tests and 4 Angular unit tests. Verified additive migrations, retention of legacy data, version-specific result approval and automatic expiry. The V3 Chromium test covered mobile language switching, answer retention, timer allowance, live preview pause and resume, both PDF languages and a 60-second reveal. Visually checked the Malayalam PDF with the embedded, shaped Noto font.
+- NuGet and npm production audits found zero vulnerable packages. The npm build dependency audit reported 14 moderate and zero high or critical advisories. Gitleaks found no credentials in the staged changes.
+- Applied both additive migrations in the existing Neon database and verified the import through the restricted runtime connection with TLS hostname and certificate verification. All 104 V1 questions, 150 V2 questions and existing assessment records were retained. The database contains all 300 active V3 questions and their initial versions.
+
 ## Quick reflection summary
 
 - Homepage participants receive response counts and up to three highlights as soon as they submit. The summary uses the participant's existing session and supports previously submitted homepage challenges. Invited participants retain the administrator-reviewed result workflow.

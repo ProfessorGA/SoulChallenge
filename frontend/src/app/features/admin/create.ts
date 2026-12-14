@@ -13,9 +13,10 @@ import { copyLink } from '../../core/interaction';
   styles: ['.create-panel { max-width:840px } .qr { background:#fff; padding:8px; border-radius:9px; width:160px; height:160px } .invite-grid { display:flex; align-items:start; flex-wrap:wrap; gap:18px } .invite-copy { flex:1; min-width:min(100%,240px) }'] })
 export class Create {
   private readonly api = inject(Api);
+  private legacyCount = 15;
   readonly form = inject(FormBuilder).nonNullable.group({
     participantName: ['', [Validators.required, Validators.maxLength(80)]], title: ['', Validators.maxLength(120)],
-    bankVersion: ['2.0.0'], templateId: [''], questionCount: [15, [Validators.required, Validators.min(5), Validators.max(25)]],
+    bankVersion: ['3.0.0'], templateId: [''], questionCount: [30, [Validators.required, Validators.min(5), Validators.max(30)]],
     questionSeconds: [30, [Validators.required, Validators.min(30), Validators.max(180)]],
     invitationHours: [24, [Validators.required, Validators.min(1), Validators.max(168)]],
     revealSeconds: [60, [Validators.required, Validators.min(15), Validators.max(600)]], adaptive: [true],
@@ -30,13 +31,18 @@ export class Create {
   readonly shareAvailable = typeof navigator.share === 'function';
   readonly icons = { ArrowLeft, ArrowRight, Clipboard, QrCode, Share2 };
 
-  constructor() { void this.load(); }
+  constructor() {
+    this.form.controls.bankVersion.valueChanges.subscribe(version =>
+      this.form.controls.questionCount.setValue(version === '3.0.0' ? 30 : this.legacyCount));
+    void this.load();
+  }
 
   async load() {
     try {
       const [templates, settings] = await Promise.all([this.api.get<Template[]>('admin/templates'), this.api.get<Settings>('admin/settings')]);
       this.templates.set(templates.filter(template => template.active));
-      this.form.patchValue({ questionCount: settings.defaultQuestionCount, questionSeconds: settings.defaultQuestionSeconds,
+      this.legacyCount = settings.defaultQuestionCount;
+      this.form.patchValue({ questionSeconds: settings.defaultQuestionSeconds,
         revealSeconds: settings.defaultRevealDurationSeconds });
       this.ready.set(true);
     } catch (error) { this.error.set(errorText(error)); }
@@ -48,7 +54,9 @@ export class Create {
     this.error.set('');
     try {
       const data = this.form.getRawValue();
-      const invite = await this.api.post<Invitation>('admin/challenges', {...data, templateId: data.templateId || null, title: data.title || null});
+      const isV3 = data.bankVersion === '3.0.0';
+      const invite = await this.api.post<Invitation>('admin/challenges', {...data, questionCount: isV3 ? 30 : data.questionCount,
+        questionSeconds: isV3 ? 30 : data.questionSeconds, templateId: data.templateId || null, title: data.title || null});
       this.api.invitations.set(invite.id, invite.invitationUrl);
       this.invitation.set(invite);
       this.qr.set(await QRCode.toDataURL(invite.invitationUrl, { margin: 1, width: 320, errorCorrectionLevel: 'M' }));

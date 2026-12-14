@@ -7,8 +7,9 @@ import { Dashboard, label } from '../../core/models';
 import { Realtime } from '../../core/realtime';
 import { Chart } from '../../shared/chart';
 import { ChallengeTable } from './challenge-table';
+import { AiPanel } from './ai-panel';
 
-@Component({ imports: [RouterLink, ChallengeTable, Chart, LucideDynamicIcon], templateUrl: './dashboard.html', styleUrl: './dashboard.scss' })
+@Component({ imports: [RouterLink, ChallengeTable, Chart, LucideDynamicIcon, AiPanel], templateUrl: './dashboard.html', styleUrl: './dashboard.scss' })
 export class DashboardPage {
   private readonly api = inject(Api);
   readonly details = signal<Dashboard | null>(null);

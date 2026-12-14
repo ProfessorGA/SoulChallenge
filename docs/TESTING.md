@@ -1,5 +1,7 @@
 # Testing
 
+Run `python scripts/validate-v3-bank.py` to validate the 300 V3 items and bilingual options. The .NET suite simulates 1,000 V3 paths, tests timing and immutable approvals against PostgreSQL, and checks font embedding in the Malayalam PDF. Playwright covers switching while an answer is selected, 30 positions, preview pause and resume, PDF downloads, and a 60-second server-authorized reveal.
+
 ## Local unit and integration tests
 
 Set `SOUL_TEST_CONNECTION` to an isolated PostgreSQL database with “test” in its name. The fixture applies and exercises real EF migrations and uses synthetic records. It deletes the fixture challenges and administrator when finished.

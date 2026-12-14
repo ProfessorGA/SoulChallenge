@@ -1,5 +1,7 @@
 # Known limitations
 
+- The shipped Malayalam question translations are draft translations. Administrators can review them and publish a new version. The PDF implements complex-script shaping with an embedded Noto font. Automated browser coverage uses Chromium.
+
 - The original reflection questions have no established psychometric or clinical validity. Adaptive sets differ between participants and have no established statistical equivalence.
 - One Render instance is supported with the current SignalR group model. Free-tier spin-down can delay initial connections and event delivery. Participant progress and visibility are recovered from PostgreSQL. A disconnected participant may show as online until the presence lease expires.
 - Reports show count-based coverage and item-specific evidence. Optional AI selects approved reflection wording from anonymous coverage. The production AI feature is disabled pending provider terms verification, and live Gemini and OpenAI-compatible endpoints were not exercised.

@@ -1,29 +1,34 @@
 using Microsoft.EntityFrameworkCore;
+using SoulChallenge.Application;
 using SoulChallenge.Domain;
 using SoulChallenge.Infrastructure;
 
 namespace SoulChallenge.API;
 
 public sealed record ChallengeInput(string ParticipantName, string? Title, Guid? TemplateId, int? QuestionCount,
-    int? QuestionSeconds, int InvitationHours = 24, int? RevealSeconds = null, bool Adaptive = true, string BankVersion = BankVersions.V2);
+    int? QuestionSeconds, int InvitationHours = 24, int? RevealSeconds = null, bool Adaptive = true, string BankVersion = BankVersions.V3);
 public sealed record ChallengeRow(Guid Id, string ParticipantName, string? Title, Stage Status, DateTimeOffset CreatedAt,
     DateTimeOffset LastActivity, DateTimeOffset? StartedAt, DateTimeOffset? SubmittedAt, DateTimeOffset InvitationExpiresAt,
     DateTimeOffset? LastSeen, bool Online, int QuestionCount, int QuestionSeconds, int RevealSeconds, int Position,
     bool Consented, ReportStatus? ReportStatus, bool DeletionRequested, string BankVersion);
 public sealed record AnswerView(Guid Id, int Position, string Code, int Version, Category Category, string Text,
-    DateTimeOffset PresentedAt, DateTimeOffset Deadline, ResponseStatus Status, string[] Answer);
+    DateTimeOffset PresentedAt, DateTimeOffset Deadline, ResponseStatus Status, string[] Answer,
+    string? Malayalam = null, string[]? MalayalamAnswer = null);
 
-public sealed class AdminChallenges(Store db, TimeProvider clock, IConfiguration config, LiveEvents live, QuestionBankService bank)
+public sealed class AdminChallenges(Store db, TimeProvider clock, IConfiguration config, LiveEvents live, QuestionBankService bank,
+    AiAnalysisService ai)
 {
     public async Task<IResult> Create(ChallengeInput input, CancellationToken ct)
     {
         var settings = await db.Settings.SingleAsync(ct);
-        var count = input.QuestionCount ?? settings.DefaultQuestionCount;
-        var seconds = input.QuestionSeconds ?? settings.DefaultQuestionSeconds;
+        var v3 = input.BankVersion == BankVersions.V3;
+        var count = input.QuestionCount ?? (v3 ? AdaptiveAssessmentEngine.Length : settings.DefaultQuestionCount);
+        var seconds = input.QuestionSeconds ?? (v3 ? 30 : settings.DefaultQuestionSeconds);
         var reveal = input.RevealSeconds ?? settings.DefaultRevealDurationSeconds;
         if (string.IsNullOrWhiteSpace(input.ParticipantName) || input.ParticipantName.Length > 80 || input.Title?.Length > 120 ||
-            count is < 5 or > 25 || seconds is < 30 or > 180 || reveal is < 15 or > 600 || input.InvitationHours is < 1 or > 168 ||
-            input.BankVersion is not (BankVersions.V1 or BankVersions.V2))
+            (v3 ? count != AdaptiveAssessmentEngine.Length : count is < 5 or > 25) ||
+            seconds is < 30 or > 180 || reveal is < 15 or > 600 || input.InvitationHours is < 1 or > 168 ||
+            input.BankVersion is not (BankVersions.V1 or BankVersions.V2 or BankVersions.V3))
             throw new FlowError("Enter a display name and settings within the supported limits.", 400);
         var templateId = input.TemplateId ?? Bootstrap.DefaultTemplate;
         if (!await db.Templates.AnyAsync(x => x.Id == templateId && x.Active, ct))
@@ -93,11 +98,16 @@ public sealed class AdminChallenges(Store db, TimeProvider clock, IConfiguration
         var reveal = await db.CurrentReveal(id, ct);
         var now = clock.GetUtcNow();
         var canShare = includeLive && consent?.Live == true && c.Status is Stage.InProgress or Stage.Submitted or Stage.Analysing or Stage.AnalysisCompleted or Stage.Completed;
+        var current = history.LastOrDefault(x => x.Status == ResponseStatus.Presented);
         return Results.Ok(new
         {
             challenge = row, consent = consent is null ? null : ParticipantFlow.Info(consent), progress = ParticipantFlow.Progress(history),
             serverTime = now, elapsedSeconds = c.StartedAt is { } start ? (int)((c.SubmittedAt ?? now) - start).TotalSeconds : 0,
-            currentDeadline = history.LastOrDefault(x => x.Status == ResponseStatus.Presented)?.Deadline,
+            currentDeadline = c.TimingMode == TimingMode.Untimed ? null : current?.Deadline,
+            currentQuestion = canShare && current is not null ? ParticipantFlow.Public(current, c.TimingMode) : null,
+            preliminary = canShare ? c.PreliminarySummary : null, c.Language, c.TimingMode,
+            preliminaryAi = canShare && consent?.Ai == true ? c.PreliminaryAi : null,
+            ai = includeLive ? await ai.Status(consent?.Ai == true, ct) : null,
             answers = canShare ? history.Select(View).ToArray() : [],
             reveal = RevealInfo(reveal, now), c.Adaptive, c.TemplateId
         });
@@ -181,9 +191,14 @@ public sealed class AdminChallenges(Store db, TimeProvider clock, IConfiguration
         return action == "delete" ? Results.NoContent() : Results.Ok(new { invitationUrl = link, c.Status, c.InvitationExpiresAt });
     }
 
-    public static AnswerView View(ChallengeQuestion q) => new(q.Id, q.Position, q.Snapshot.Code, q.Snapshot.Version,
-        q.Snapshot.Definition.Category, q.Snapshot.Definition.Text, q.PresentedAt, q.Deadline, q.Status,
-        q.Selected.Select(id => q.Snapshot.Definition.Options.Single(o => o.Id == id).Text).ToArray());
+    public static AnswerView View(ChallengeQuestion q)
+    {
+        var definition = q.Snapshot.Definition;
+        var options = q.Selected.Select(id => definition.Options.Single(o => o.Id == id)).ToArray();
+        return new(q.Id, q.Position, q.Snapshot.Code, q.Snapshot.Version, definition.Category, definition.Text,
+            q.PresentedAt, q.Deadline, q.Status, options.Select(o => o.Text).ToArray(),
+            definition.V3?.Malayalam, definition.V3 is null ? null : options.Select(o => o.Malayalam!).ToArray());
+    }
 
     public static object RevealInfo(ResultRevealSession? r, DateTimeOffset now) =>
         new { active = r?.IsActive(now) == true, r?.StartsAt, r?.ExpiresAt, r?.RevokedAt, serverTime = now };

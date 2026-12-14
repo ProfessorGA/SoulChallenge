@@ -1,5 +1,7 @@
 # HTTP API
 
+For V3, `POST /participant/language` accepts `language` and the displayed `questionId`. The authenticated session returns a current English and Malayalam snapshot, its UTC deadline, and a report preparation status after submission. The V3 `/participant/results` route resolves its approved immutable revision. Administrator translation review uses `PUT /admin/questions/{code}/translation`. Administrator report controls accept a draft revision ID, a bilingual commentary update, and `?language=ml` for the Malayalam PDF. Provider settings and synthetic tests are under `/admin/ai`.
+
 All application endpoints use `/api/v1`. Administrator requests use a bearer JWT. Participant requests use a separate challenge-scoped bearer credential. Token endpoints return new credentials in the response body. Results and session endpoints use `Cache-Control: private, no-store`.
 
 | Area | Methods and paths relative to /api/v1 |
@@ -20,8 +22,8 @@ Challenge listing accepts `search`, `status`, `sort`, `page` and `size`. Reports
 
 Join accepts an invitation and an optional recovery key. The browser creates the recovery key before exchanging the invitation to support a lost response. Consent requires the current notice version and separate Boolean controls. Answers carry the current presentation UUID and option IDs. Repeating a confirmed answer returns the current state. Repeating submission retains the original report job. A stale or cross-session question never adds an answer. Result access checks the grant at request time and returns 403 for private content.
 
-Enrollment accepts `participantName`, `recoveryKey`, `consent` and optional `accommodationSeconds` (default 30, maximum 180). With valid consent it starts a standard 15-question V2 session atomically and returns its participant token. Repeating the request with the same recovery key reuses the session. The homepage starts with live sharing and external AI disabled.
+Enrollment accepts `participantName`, `recoveryKey`, `consent`, `language` and `timingMode`. The optional legacy accommodation value remains accepted. With valid consent it starts a 30-question V3 session atomically and returns its participant token. Repeating the request with the same recovery key reuses the session.
 
-After a homepage entrant submits, the participant session response includes `quickReflection.highlights` for that session. It remains available on refresh during the authenticated session unless deletion has been requested or the challenge was archived. The reviewed `/participant/results` endpoint continues to require an active reveal grant.
+Previously created V2 homepage sessions retain `quickReflection.highlights` during authenticated access. V3 uses temporary reviewed access for both entry paths.
 
 The WebSocket hub is `/hubs/challenge`. It uses authenticated participant and administrator schemes. An administrator may watch one challenge or dashboard changes. After any event the browser fetches its scoped REST view. Events carry no response text.

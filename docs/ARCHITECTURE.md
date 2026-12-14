@@ -1,5 +1,9 @@
 # Architecture
 
+V3 keeps the existing browser, API, database and worker boundaries. Each challenge pins its active question revisions. PostgreSQL stores the deadline, selected option IDs, language and reading allowance. Angular translates the current snapshot without reloading or asking a translation service.
+
+The API computes preliminary V3 findings from confirmed answers. The workflow worker writes the final deterministic report and an immutable draft record before optional AI work. Reviewed results bind the reveal grant to the approved draft. See [V3 upgrade](V3_UPGRADE.md).
+
 ```mermaid
 flowchart LR
   B[Angular browser app] -->|Bearer REST| A[ASP.NET Core API]

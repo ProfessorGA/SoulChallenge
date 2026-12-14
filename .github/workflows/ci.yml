@@ -47,6 +47,7 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
       - name: Restore, build, audit, and test backend
         run: |
+          python3 scripts/validate-v3-bank.py
           dotnet restore backend/SoulChallenge.sln --locked-mode
           dotnet test backend/SoulChallenge.sln -c Release --no-restore
           dotnet list backend/SoulChallenge.sln package --vulnerable --include-transitive --format json > /tmp/soul-nuget-audit.json

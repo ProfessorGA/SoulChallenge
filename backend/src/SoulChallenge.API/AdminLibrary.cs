@@ -7,14 +7,16 @@ using SoulChallenge.Infrastructure;
 namespace SoulChallenge.API;
 
 public sealed record QuestionInput(string? Code, QuestionDefinition Definition, bool Active = true, int? ExpectedVersion = null, string? BankVersion = null);
+public sealed record TranslationInput(int ExpectedVersion, string Text, Dictionary<string, string> Options, bool Reviewed);
 public sealed record TemplateInput(string Name, string? Description, Category[]? Focus, bool Active = true);
 public sealed record SettingsInput(int DefaultQuestionCount, int DefaultQuestionSeconds, int DefaultRevealDurationSeconds, int MinimumIndexResponses);
 
-public sealed class AdminLibrary(Store db, TimeProvider clock, QuestionBankService bank, AdaptiveQuestionEngine engine)
+public sealed class AdminLibrary(Store db, TimeProvider clock, QuestionBankService bank, AdaptiveQuestionEngine engine,
+    AdaptiveAssessmentEngine v3)
 {
     public async Task<IResult> Questions(string? search, Category? category, int? page, string? bankVersion, CancellationToken ct)
     {
-        if (bankVersion is not (null or BankVersions.V1 or BankVersions.V2)) throw new FlowError("Unknown question bank version.", 400);
+        if (bankVersion is not (null or BankVersions.V1 or BankVersions.V2 or BankVersions.V3)) throw new FlowError("Unknown question bank version.", 400);
         var source = db.Questions.AsNoTracking().Where(q => bankVersion == null || q.BankVersion == bankVersion)
             .Join(db.Versions, q => new { Code = q.Code, Version = q.CurrentVersion },
             v => new { Code = v.QuestionCode, v.Version }, (q, v) => new { q.Code, q.Active, q.BankVersion, v.Version, v.Definition });
@@ -22,7 +24,8 @@ public sealed class AdminLibrary(Store db, TimeProvider clock, QuestionBankServi
         var all = await source.OrderBy(q => q.Code).ToListAsync(ct);
         var matches = all.Where(q => (category is null || q.Definition.Category == category) &&
             (string.IsNullOrWhiteSpace(search) || q.Code.Contains(search, StringComparison.OrdinalIgnoreCase) ||
-                q.Definition.Text.Contains(search, StringComparison.OrdinalIgnoreCase))).ToArray();
+                q.Definition.Text.Contains(search, StringComparison.OrdinalIgnoreCase) ||
+                (q.Definition.V3?.Malayalam.Contains(search, StringComparison.Ordinal) ?? false))).ToArray();
         var index = Math.Clamp(page ?? 1, 1, 10000);
         return Results.Ok(new { items = matches.Skip((index - 1) * 20).Take(20), total = matches.Length, page = index, size = 20 });
     }
@@ -38,13 +41,17 @@ public sealed class AdminLibrary(Store db, TimeProvider clock, QuestionBankServi
             versions = question.Versions.OrderByDescending(x => x.Version).Select(x => x.Version) });
     }
 
-    public async Task<IResult> Preview(Guid? templateId, int? count, CancellationToken ct)
+    public async Task<IResult> Preview(Guid? templateId, int? count, string? bankVersion, CancellationToken ct)
     {
-        var length = count ?? 15;
-        if (length is < 5 or > 25) throw new FlowError("Choose between 5 and 25 positions.", 400);
+        var version = bankVersion ?? BankVersions.V2;
+        if (version is not (BankVersions.V2 or BankVersions.V3)) throw new FlowError("Choose the V2 or V3 bank.", 400);
+        var isV3 = version == BankVersions.V3;
+        var length = count ?? (isV3 ? AdaptiveAssessmentEngine.Length : 15);
+        if (isV3 ? length != AdaptiveAssessmentEngine.Length : length is < 5 or > 25)
+            throw new FlowError("Choose 30 positions for V3 or 5 to 25 for V2.", 400);
         var template = await db.Templates.FindAsync([templateId ?? Bootstrap.DefaultTemplate], ct);
         if (template?.Active != true) throw new FlowError("Select an active questionnaire template.", 400);
-        var pool = await bank.Active(BankVersions.V2, ct);
+        var pool = await bank.Active(version, ct);
         var focus = QuestionBankService.Focus(template.Focus);
         var seed = RandomNumberGenerator.GetBytes(32);
         var history = new List<ChallengeQuestion>();
@@ -52,13 +59,31 @@ public sealed class AdminLibrary(Store db, TimeProvider clock, QuestionBankServi
         {
             for (var index = 1; index <= length; index++)
             {
-                var q = engine.Select(seed, length, true, focus, pool, history);
+                var q = isV3 ? v3.Select(seed, true, focus, pool, history) : engine.Select(seed, length, true, focus, pool, history);
                 history.Add(new() { Position = index, Snapshot = q, Status = ResponseStatus.Skipped });
             }
         }
         catch (QuestionConfigurationException error) { throw new FlowError(error.Message, 409); }
-        return Results.Ok(new { bankVersion = BankVersions.V2, positions = history.Select(q => new
-            { q.Position, q.Snapshot.Code, q.Snapshot.Version, q.Snapshot.Definition.Type, q.Snapshot.Definition.Category, q.Snapshot.Definition.Text }) });
+        return Results.Ok(new { bankVersion = version, positions = history.Select(q => new
+            { q.Position, q.Snapshot.Code, q.Snapshot.Version, q.Snapshot.Definition.Type, q.Snapshot.Definition.Category, q.Snapshot.Definition.Text,
+                malayalam = q.Snapshot.Definition.V3?.Malayalam, phase = q.Snapshot.Definition.V3?.Phase }) });
+    }
+
+    public async Task<IResult> Translation(string code, TranslationInput input, CancellationToken ct)
+    {
+        var item = await db.Questions.AsNoTracking().Where(q => q.Code == code && q.BankVersion == BankVersions.V3)
+            .Join(db.Versions.AsNoTracking(), q => new { q.Code, Version = q.CurrentVersion }, v => new { Code = v.QuestionCode, v.Version },
+                (q, v) => new { q.Active, v.Definition }).SingleOrDefaultAsync(ct)
+            ?? throw new FlowError("Bilingual question unavailable.", 404);
+        var q = item.Definition;
+        if (input.Options is null || !q.Options.Select(o => o.Id).ToHashSet(StringComparer.Ordinal).SetEquals(input.Options.Keys))
+            throw new FlowError("Provide one translation for every stable answer ID.", 400);
+        var translated = q with
+        {
+            V3 = q.V3! with { Malayalam = input.Text, TranslationStatus = input.Reviewed ? "Reviewed" : "Draft" },
+            Options = q.Options.Select(o => o with { Malayalam = input.Options[o.Id] }).ToArray()
+        };
+        return await SaveQuestion(code, new(code, translated, item.Active, input.ExpectedVersion, BankVersions.V3), ct);
     }
 
     public async Task<IResult> SaveQuestion(string? code, QuestionInput input, CancellationToken ct)
@@ -73,11 +98,11 @@ public sealed class AdminLibrary(Store db, TimeProvider clock, QuestionBankServi
         if (code is not null && q is null) throw new FlowError("Question unavailable.", 404);
         if (q is not null && input.ExpectedVersion != q.CurrentVersion) throw new FlowError("Reload the question before saving a new version.", 409);
         var version = q?.BankVersion ?? input.BankVersion ?? BankVersions.V1;
-        if (version is not (BankVersions.V1 or BankVersions.V2) || input.BankVersion is not null && input.BankVersion != version ||
+        if (version is not (BankVersions.V1 or BankVersions.V2 or BankVersions.V3) || input.BankVersion is not null && input.BankVersion != version ||
             !QuestionRules.Valid(input.Definition, version))
             throw new FlowError("Provide a valid question and answer options for this bank.", 400);
-        if (q is null && id.StartsWith("SC2-", StringComparison.OrdinalIgnoreCase))
-            throw new FlowError("New questions use custom codes instead of reserved V2 seed codes.", 400);
+        if (q is null && (id.StartsWith("SC2-", StringComparison.OrdinalIgnoreCase) || id.StartsWith("SC3-", StringComparison.OrdinalIgnoreCase)))
+            throw new FlowError("New questions use custom codes instead of reserved seed codes.", 400);
         var related = input.Definition.RelatedIds ?? [];
         if (related.Any(x => x == id || string.IsNullOrWhiteSpace(x)) || related.Distinct().Count() != related.Length ||
             await db.Questions.CountAsync(x => x.BankVersion == version && related.Contains(x.Code), ct) != related.Length)
@@ -113,11 +138,12 @@ public sealed class AdminLibrary(Store db, TimeProvider clock, QuestionBankServi
     private Task LockBank(CancellationToken ct) => db.Database.ExecuteSqlRawAsync("SELECT pg_advisory_xact_lock(716291005)", ct);
     private async Task RequireCapacity(string bankVersion, string code, QuestionDefinition? replacement, bool wasActive, CancellationToken ct)
     {
-        if (bankVersion == BankVersions.V2)
+        if (bankVersion != BankVersions.V1)
         {
             var pool = (await bank.Active(bankVersion, ct)).Where(x => x.Code != code).ToList();
             if (replacement is not null) pool.Add(new(code, 1, replacement, bankVersion));
-            QuestionBankService.EnsureFeasible(engine, 15, pool);
+            if (bankVersion == BankVersions.V3) bank.EnsureV3(pool);
+            else QuestionBankService.EnsureFeasible(engine, 15, pool);
         }
         else if (wasActive && replacement is null && await db.Questions.CountAsync(x => x.Active && x.BankVersion == BankVersions.V1, ct) <= 25)
             throw new FlowError("Keep at least 25 active questions available.", 409);

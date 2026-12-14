@@ -8,31 +8,48 @@ public enum Difficulty { Introductory, Intermediate, Complex }
 public enum ResponseStatus { Presented, Answered, Skipped, TimedOut }
 public enum ReportStatus { Pending, Generated, AwaitingReview, Reviewed, ApprovedForReveal }
 public enum JobStatus { Pending, Running, Completed }
+public enum AssessmentDimension { HonestyIntegrity, LoyaltyCommitment, TrustTransparency, SelfControlDecisions, EmotionalMaturity, EmpathyRespect, Accountability, RelationshipValues }
+public enum QuestionPhase { Core, Adaptive, Comparison, Clarification, Reflection }
+public enum TimingMode { Standard, Extended, Untimed }
 
 public static class BankVersions
 {
     public const string V1 = "1.0.0";
     public const string V2 = "2.0.0";
+    public const string V3 = "3.0.0";
 }
 
 public sealed record Option(string Id, string Text, string Theme, int? Index = null, Category? Branch = null,
-    string? Tag = null, bool Exclusive = false);
+    string? Tag = null, bool Exclusive = false, string? Malayalam = null);
+public sealed record BilingualText(string En, string Ml);
+public sealed record V3Question(string Malayalam, AssessmentDimension Primary, AssessmentDimension[] Secondary,
+    QuestionPhase Phase, string Context, string Principle, int DefaultTimeSeconds, int MinimumTimeSeconds, int MaximumTimeSeconds,
+    string TranslationStatus, BilingualText Limitation, string? InheritedFrom = null);
 public sealed record QuestionDefinition(string Text, Category Category, QuestionType Type, Difficulty Difficulty,
     Option[] Options, string? Group = null, string[]? RelatedIds = null, int MaxSelections = 2, bool FinalReflection = false,
-    string[]? Themes = null, bool NeutralContext = false);
+    string[]? Themes = null, bool NeutralContext = false, V3Question? V3 = null);
 public sealed record QuestionSnapshot(string Code, int Version, QuestionDefinition Definition, string BankVersion = BankVersions.V1);
 public sealed record PinnedQuestion(string Code, int Version);
 public sealed record PinnedBank(PinnedQuestion[] Questions, Category[] Focus);
 public sealed record Dimension(Category Category, int Presented, int Answered, int? Index);
 public sealed record FormatCoverage(QuestionType Type, int Presented, int Answered);
 public sealed record ResponseEvidence(string Reference, Category Category, QuestionType Type, string Prompt,
-    string[] OptionIds, string[] Options, string[] Priorities, string Context);
+    string[] OptionIds, string[] Options, string[] Priorities, string Context,
+    AssessmentDimension? Primary = null, AssessmentDimension[]? Secondary = null, string[]? Related = null,
+    string? MalayalamPrompt = null, string[]? MalayalamOptions = null, BilingualText? Limitation = null);
 public sealed record Observation(string Interpretation, string[] EvidenceReferences, string Limitation, string? ReflectionTopic);
 public sealed record AiCommentary(string ExecutiveSummary, string[] ExpressedValues, string[] ContextualObservations,
     string[] ReflectionTopics, string[] FollowUpQuestions, string[] EvidenceReferences, string[] Limitations);
+public sealed record AssessmentCoverage(AssessmentDimension Dimension, int Presented, int Answered);
+public sealed record SummaryFinding(string Kind, BilingualText Text, string[] References);
+public sealed record ValuePattern(string Priority, BilingualText Label, int Items, int Contexts, string[] References);
+public sealed record SoulSummary(BilingualText Title, BilingualText Executive, BilingualText Conclusion, BilingualText Limitation,
+    AssessmentCoverage[] Coverage, ValuePattern[] Priorities, SummaryFinding[] Dimensions, SummaryFinding[] Strengths,
+    SummaryFinding[] Comparisons, SummaryFinding[] Clarifications, SummaryFinding[] Reflections, int TranslationVersion = 1);
 public sealed record ReportContent(int Answered, int Skipped, int TimedOut, Dimension[] Dimensions,
     Observation[] Observations, Observation[] Comparisons, string Limitation, string Version,
-    string BankVersion = BankVersions.V1, int Positions = 0, FormatCoverage[]? Formats = null, ResponseEvidence[]? Evidence = null);
+    string BankVersion = BankVersions.V1, int Positions = 0, FormatCoverage[]? Formats = null, ResponseEvidence[]? Evidence = null,
+    SoulSummary? SoulSummary = null);
 
 public sealed class Challenge
 {
@@ -55,6 +72,12 @@ public sealed class Challenge
     public string BankVersion { get; set; } = BankVersions.V1;
     public byte[]? SelectionSeed { get; set; }
     public PinnedBank? SelectionPool { get; set; }
+    public string Language { get; set; } = "en";
+    public TimingMode TimingMode { get; set; }
+    public SoulSummary? PreliminarySummary { get; set; }
+    public AiCommentary? PreliminaryAi { get; set; }
+    public DateTimeOffset? LiveAiDueAt { get; set; }
+    public DateTimeOffset? LiveAiClaimedAt { get; set; }
 }
 
 public sealed class ChallengeSession
@@ -125,6 +148,7 @@ public sealed class ChallengeQuestion
     public QuestionSnapshot Snapshot { get; set; } = null!;
     public DateTimeOffset PresentedAt { get; set; }
     public DateTimeOffset Deadline { get; set; }
+    public bool TranslationAllowanceUsed { get; set; }
     public DateTimeOffset? AnsweredAt { get; set; }
     public ResponseStatus Status { get; set; }
     public string[] Selected { get; set; } = [];
@@ -148,6 +172,8 @@ public sealed class AnalysisReport
     public ReportContent Content { get; set; } = null!;
     public AiCommentary? Ai { get; set; }
     public string? AiModel { get; set; }
+    public Guid? DraftRevisionId { get; set; }
+    public Guid? ApprovedRevisionId { get; set; }
 }
 
 public sealed class ReportRevision
@@ -157,6 +183,8 @@ public sealed class ReportRevision
     public DateTimeOffset At { get; set; }
     public ReportStatus Status { get; set; }
     public string? Note { get; set; }
+    public BilingualText? Commentary { get; set; }
+    public Guid? SourceRevisionId { get; set; }
 }
 
 public sealed class ResultRevealSession
@@ -167,6 +195,7 @@ public sealed class ResultRevealSession
     public DateTimeOffset ExpiresAt { get; set; }
     public DateTimeOffset? RevokedAt { get; set; }
     public bool ExpirationPublished { get; set; }
+    public Guid? ApprovedRevisionId { get; set; }
     public bool IsActive(DateTimeOffset now) => RevokedAt is null && now >= StartsAt && now < ExpiresAt;
 }
 
@@ -191,6 +220,8 @@ public sealed class ApplicationSetting
     public int DefaultQuestionSeconds { get; set; } = 30;
     public int DefaultRevealDurationSeconds { get; set; } = 60;
     public int MinimumIndexResponses { get; set; } = 2;
+    public bool? AiEnabled { get; set; }
+    public string? AiProvider { get; set; }
 }
 
 public sealed class AiRequestUsage

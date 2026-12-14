@@ -76,6 +76,8 @@ public sealed class V2MigrationTests
             await db.Database.MigrateAsync();
             await QuestionBankService.SeedV2(db, CancellationToken.None);
             await QuestionBankService.SeedV2(db, CancellationToken.None);
+            await QuestionBankService.SeedV3(db, CancellationToken.None);
+            await QuestionBankService.SeedV3(db, CancellationToken.None);
             var challenge = await db.Challenges.SingleAsync();
             var stored = await db.Presented.SingleAsync();
             var report = await db.Reports.SingleAsync();
@@ -92,7 +94,8 @@ public sealed class V2MigrationTests
             Assert.Equal(ReportStatus.ApprovedForReveal, report.Status);
             Assert.Equal(BankVersions.V1, (await db.Questions.FindAsync(source.Code))!.BankVersion);
             Assert.Equal(150, await db.Questions.CountAsync(x => x.BankVersion == BankVersions.V2));
-            Assert.Equal(151, await db.Versions.CountAsync());
+            Assert.Equal(300, await db.Questions.CountAsync(x => x.BankVersion == BankVersions.V3));
+            Assert.Equal(451, await db.Versions.CountAsync());
         }
         finally
         {

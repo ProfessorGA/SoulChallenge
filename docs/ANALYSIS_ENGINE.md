@@ -1,5 +1,7 @@
 # Analysis engine
 
+V3 synthesizes recurring priorities, contrasts between related situations, gaps in evidence and next questions for reflection in English and Malayalam. Preliminary observations are available through the consent-scoped live view. The final deterministic narrative and administrator-approved participant commentary have separate provenance. [Soul Summary engine](SOUL_SUMMARY_ENGINE.md)
+
 A durable job is written in the submission transaction. A worker claims it with a three-minute recovery lease, saves the deterministic report first, and can retry after a restart.
 
 V2 reports show how many questions were presented, answered, skipped and timed out, with denominators by category and format. Each answered item points to its immutable question version and includes the selected options and the context of the observation. Multiple selections contribute each descriptive priority once per item. Ranking retains the full order and describes the highest priority. Stance and scale observations apply to their particular statement. Skips, timeouts, uncertainty and the exclusive “None of these” option carry no penalty.

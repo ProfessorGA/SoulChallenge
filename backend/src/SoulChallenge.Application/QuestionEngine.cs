@@ -59,7 +59,7 @@ public static class QuestionRules
     public static bool Valid(QuestionDefinition? q, string bankVersion = BankVersions.V1)
     {
         if (q is null || string.IsNullOrWhiteSpace(q.Text) || q.Text.Length > 900 || q.Options is null ||
-            q.Options.Length is < 2 or > 8 || q.Group?.Length > 80 || q.RelatedIds?.Length > (bankVersion == BankVersions.V2 ? 150 : 16) ||
+            q.Options.Length is < 2 or > 8 || q.Group?.Length > 80 || q.RelatedIds?.Length > (bankVersion == BankVersions.V1 ? 16 : 150) ||
             !Enum.IsDefined(q.Category) || !Enum.IsDefined(q.Difficulty) || !Enum.IsDefined(q.Type))
             return false;
         if (q.Options.Any(x => x is null || string.IsNullOrWhiteSpace(x.Id) || x.Id.Length > 24 ||
@@ -68,12 +68,44 @@ public static class QuestionRules
             return false;
         if (q.Options.Select(x => x.Id).Distinct().Count() != q.Options.Length) return false;
         if (bankVersion == BankVersions.V2) return ValidV2(q);
+        if (bankVersion == BankVersions.V3) return ValidV3(q);
         return q.Type switch
         {
             QuestionType.YesNo => q.Options.Length == 2,
             QuestionType.Likert => q.Options.Length == 5,
             QuestionType.MultipleSelection => q.MaxSelections >= 2 && q.MaxSelections <= q.Options.Length,
             _ => true
+        };
+    }
+
+    public static bool HasMalayalam(string? text, int length) =>
+        !string.IsNullOrWhiteSpace(text) && text.Length <= length && text.Any(c => c is >= '\u0d00' and <= '\u0d7f');
+
+    private static bool ValidV3(QuestionDefinition q)
+    {
+        if (q.V3 is not { } m || !Enum.IsDefined(m.Primary) || !Enum.IsDefined(m.Phase) ||
+            m.Secondary is null || m.Secondary.Any(d => !Enum.IsDefined(d) || d == m.Primary) ||
+            m.Secondary.Distinct().Count() != m.Secondary.Length ||
+            string.IsNullOrWhiteSpace(m.Context) || m.Context.Length > 64 ||
+            string.IsNullOrWhiteSpace(m.Principle) || m.Principle.Length > 64 ||
+            m.TranslationStatus is not ("Draft" or "Reviewed") ||
+            m.Limitation is null || string.IsNullOrWhiteSpace(m.Limitation.En) || !HasMalayalam(m.Limitation.Ml, 900) ||
+            !HasMalayalam(m.Malayalam, 900) || m.DefaultTimeSeconds != QuestionTimingService.StandardSeconds(q.Difficulty) ||
+            m.MinimumTimeSeconds != m.DefaultTimeSeconds || m.MaximumTimeSeconds is > 180 || m.MaximumTimeSeconds < m.DefaultTimeSeconds ||
+            q.Options.Any(o => !HasMalayalam(o.Malayalam, 360) || o.Index.HasValue || o.Branch.HasValue ||
+                (o.Exclusive ? o.Tag is not null : !EvidenceTags.Contains(o.Tag))) ||
+            q.Options.Select(o => o.Text.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).Count() != q.Options.Length ||
+            q.Options.Select(o => o.Malayalam!.Trim()).Distinct(StringComparer.Ordinal).Count() != q.Options.Length ||
+            q.Type == QuestionType.Likert || q.FinalReflection != (q.Type == QuestionType.Reflection) ||
+            q.FinalReflection != (m.Phase == QuestionPhase.Reflection)) return false;
+        if (q.Type == QuestionType.MultipleSelection)
+            return q.Options.Count(o => o.Exclusive) == 1 && q.MaxSelections is >= 2 and <= 3 && q.MaxSelections < q.Options.Length;
+        if (q.Options.Any(o => o.Exclusive)) return false;
+        return q.Type switch
+        {
+            QuestionType.YesNo => q.Options.Select(o => o.Tag).SequenceEqual(["YES", "NO", "DEPENDS"]),
+            QuestionType.PriorityRanking => q.Options.Length is >= 3 and <= 4,
+            _ => q.Options.Length is >= 3 and <= 5
         };
     }
 

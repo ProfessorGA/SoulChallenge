@@ -1,5 +1,12 @@
 # Changelog
 
+## 3.0.0
+
+- Add 300 distinct bilingual items, fixed 30-position coverage across eight dimensions, and 30-, 45- and 60-second standard timing with accessible alternatives.
+- Add English and Malayalam switching on the current snapshot, bounded reading accommodation, and immutable translation review.
+- Generate bilingual evidence-linked Soul Summaries, consent-controlled live previews, revision-specific approval, and shaped English and Malayalam report PDFs.
+- Preserve legacy banks, historical submissions, and the V2 quick assessment.
+
 ## 2.0.0
 
 - Show a quick reflection summary on completion for sessions started from the homepage, including previously submitted sessions while their participant session is active.

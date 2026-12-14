@@ -1,21 +1,32 @@
-<header class="public-header session-header">
+<header class="public-header session-header" [attr.lang]="locale.language()">
   <div class="public-inner">
     <sc-brand />
+    <sc-language-switch [language]="locale.language()" [disabled]="changingLanguage()" (changeLanguage)="switchLanguage($event)" />
     @if (state()) {
-      <span class="badge" [class.good]="live()" role="status"><span class="beacon" [class.dim]="!live()"></span>{{live() ? 'Live connection' : connected() ? 'Periodic sync' : 'Reconnecting'}}</span>
+      <span class="badge" [class.good]="live()" role="status"><span class="beacon" [class.dim]="!live()"></span>{{live() ? t('Live connection','തത്സമയ ബന്ധം') : connected() ? t('Periodic sync','ഇടയ്ക്കുള്ള സമന്വയം') : t('Reconnecting','വീണ്ടും ബന്ധിപ്പിക്കുന്നു')}}</span>
     }
   </div>
 </header>
-<main class="participant-main" id="main">
+<main class="participant-main" id="main" [attr.lang]="locale.language()">
   @if (loading()) {
-    <div class="panel empty loading" role="status"><img class="loading-mark" src="/assets/emblem.svg" alt=""><h1>Establishing a secure connection</h1><p>This may take a moment.</p></div>
+    <div class="panel empty loading" role="status"><img class="loading-mark" src="/assets/emblem.svg" alt=""><h1>{{t('Establishing a secure connection','സുരക്ഷിതമായി ബന്ധിപ്പിക്കുന്നു')}}</h1><p>{{t('This may take a moment.','ഇതിന് അൽപസമയം എടുത്തേക്കാം.')}}</p></div>
   } @else if (state(); as s) {
     @if (error()) { <p class="notice error" role="alert">{{error()}}</p> }
     @if (flash()) { <p class="notice" role="status">{{flash()}}</p> }
     @if (results(); as visible) {
       <section class="panel question-card stack">
-        <div class="actions result-header"><p class="overline"><svg class="icon" [lucideIcon]="icons.Eye" [size]="18" aria-hidden="true"></svg> Temporary result access</p><span class="badge warn" aria-label="Seconds remaining">{{expiration()}}s remaining</span></div>
-        <h1>Your reflection results</h1>
+        <div class="actions result-header"><p class="overline"><svg class="icon" [lucideIcon]="icons.Eye" [size]="18" aria-hidden="true"></svg> {{t('Temporary result access','ഫലം കാണാനുള്ള സമയം')}}</p><span class="badge warn" [attr.aria-label]="t('Seconds remaining','ബാക്കിയുള്ള സെക്കൻഡുകൾ')">{{expiration()}} {{t('seconds left','സെക്കൻഡ് ബാക്കി')}}</span></div>
+        <h1>{{t('Your reflection results','നിങ്ങളുടെ വിലയിരുത്തൽ ഫലം')}}</h1>
+        @if (visible.soulSummary; as summary) {
+          @if (visible.progress; as counts) {
+            <div class="result-metrics">
+              <div><b>{{counts.answered}} / {{visible.positions}}</b><span>{{t('Answered','ഉത്തരം നൽകി')}}</span></div>
+              <div><b>{{counts.skipped}}</b><span>{{t('Skipped','ഒഴിവാക്കി')}}</span></div>
+              <div><b>{{counts.timedOut}}</b><span>{{t('Timed out','സമയം കഴിഞ്ഞു')}}</span></div>
+            </div>
+          }
+          <sc-summary-view [summary]="summary" [language]="locale.language()" [commentary]="visible.commentary" />
+        } @else {
         <p class="muted">{{visible.limitation}}</p>
         <h2>Response coverage</h2>
         <div class="result-metrics">
@@ -36,11 +47,12 @@
           <h2>Contextual comparisons</h2>
           @for (item of visible.comparisons; track $index) { <article class="observation"><p>{{item.interpretation}}</p><div class="muted small">{{item.reflectionTopic}}</div></article> }
         }
+        }
       </section>
     } @else if (s.quickReflection; as quick) {
       <section class="panel question-card stack" aria-labelledby="quick-reflection-title">
-        <p class="overline"><svg class="icon" [lucideIcon]="icons.CheckCircle2" [size]="17" aria-hidden="true"></svg> Reflection submitted</p>
-        <h1 id="quick-reflection-title">Your quick reflection</h1>
+        <p class="overline"><svg class="icon" [lucideIcon]="icons.CheckCircle2" [size]="17" aria-hidden="true"></svg> {{t('Reflection submitted','വിലയിരുത്തൽ സമർപ്പിച്ചു')}}</p>
+        <h1 id="quick-reflection-title">{{t('Your quick reflection','നിങ്ങളുടെ ചെറുസംഗ്രഹം')}}</h1>
         <p class="muted">A snapshot of the choices you made in these scenarios.</p>
         <div class="result-metrics" aria-label="Response coverage">
           <div><b>{{s.progress.answered}} of {{s.questionCount}}</b><span>Answered</span></div>
@@ -60,113 +72,138 @@
     } @else if (done()) {
       <section class="completion panel">
         <img src="/assets/field.svg" width="285" height="285" alt="">
-        <p class="overline"><svg class="icon" [lucideIcon]="icons.CheckCircle2" [size]="17" aria-hidden="true"></svg> Reflection submitted</p>
-        <h1>SOUL CHALLENGE<br>COMPLETED</h1>
-        <p>Thank you for completing Soul Challenge.</p>
-        @if (!s.deletionRequested) { <p class="muted">Your administrator can share reviewed results on this page.</p> }
-        <div class="actions"><a class="button button-outline" routerLink="/">Return home <svg class="icon" [lucideIcon]="icons.ArrowRight" [size]="16" aria-hidden="true"></svg></a></div>
+        <p class="overline"><svg class="icon" [lucideIcon]="icons.CheckCircle2" [size]="17" aria-hidden="true"></svg> {{t('Reflection submitted','വിലയിരുത്തൽ സമർപ്പിച്ചു')}}</p>
+        <h1>{{t('SOUL CHALLENGE COMPLETED','Soul Challenge പൂർത്തിയായി')}}</h1>
+        <p>{{t('Thank you for completing Soul Challenge.','Soul Challenge പൂർത്തിയാക്കിയതിന് നന്ദി.')}}</p>
+        @if (!s.deletionRequested && s.bankVersion === '3.0.0') {
+          <p class="muted" role="status">
+            @if (!s.reportStatus || s.reportStatus === 'Pending') {
+              {{t('Your reflection summary is being prepared.','നിങ്ങളുടെ വിലയിരുത്തൽ സംഗ്രഹം തയ്യാറാക്കുകയാണ്.')}}
+            } @else if (s.reportStatus === 'AwaitingReview' || s.reportStatus === 'Generated') {
+              {{t('Your Soul Summary is ready and awaiting administrator approval.','നിങ്ങളുടെ Soul Summary തയ്യാറായി. അഡ്മിന്റെ അംഗീകാരത്തിനായി കാത്തിരിക്കുന്നു.')}}
+            } @else {
+              {{t('Your administrator can share reviewed results on this page.','അഡ്മിന് പരിശോധിച്ച ഫലം ഈ പേജിൽ പങ്കിടാം.')}}
+            }
+          </p>
+        } @else if (!s.deletionRequested) { <p class="muted">{{t('Your administrator can share reviewed results on this page.','അഡ്മിന് പരിശോധിച്ച ഫലം ഈ പേജിൽ പങ്കിടാം.')}}</p> }
+        <div class="actions"><a class="button button-outline" routerLink="/">{{t('Return home','ഹോം പേജിലേക്ക്')}} <svg class="icon" [lucideIcon]="icons.ArrowRight" [size]="16" aria-hidden="true"></svg></a></div>
       </section>
     } @else if (ended()) {
       <section class="panel empty">
-        <img src="/assets/emblem.svg" alt=""><h1>Challenge closed</h1>
-        <p>{{s.status === 'Withdrawn' ? 'Your participation was withdrawn.' : 'This challenge is no longer open.'}}</p>
-        <a class="button button-outline" routerLink="/">Return home</a>
+        <img src="/assets/emblem.svg" alt=""><h1>{{t('Challenge closed','ചലഞ്ച് അവസാനിച്ചു')}}</h1>
+        <p>{{s.status === 'Withdrawn' ? t('Your participation was withdrawn.','നിങ്ങൾ ചലഞ്ചിൽനിന്ന് പിന്മാറി.') : t('This challenge is no longer open.','ഈ ചലഞ്ച് ഇനി ലഭ്യമല്ല.')}}</p>
+        <a class="button button-outline" routerLink="/">{{t('Return home','ഹോം പേജിലേക്ക്')}}</a>
       </section>
     } @else if (!s.consent?.participate) {
       <section class="panel question-card stack">
-        <p class="overline"><svg class="icon" [lucideIcon]="icons.ShieldCheck" [size]="17" aria-hidden="true"></svg> Your invitation</p>
-        <h1>Welcome to Soul Challenge</h1>
-        <p class="lead">Hello, {{s.participantName}}. You’ll see {{s.questionCount}} scenarios with {{s.questionSeconds}} seconds per question. You can request more time before starting.</p>
-        <p class="muted">You can skip a question or withdraw before submitting. This is a reflection on hypothetical situations. Read the <a class="text-link" routerLink="/privacy" target="_blank" rel="noopener">privacy notice</a> for how we keep and delete records.</p>
+        <p class="overline"><svg class="icon" [lucideIcon]="icons.ShieldCheck" [size]="17" aria-hidden="true"></svg> {{t('Your invitation','നിങ്ങളുടെ ക്ഷണം')}}</p>
+        <h1>{{t('Welcome to Soul Challenge','Soul Challenge-ലേക്ക് സ്വാഗതം')}}</h1>
+        <p class="lead">{{t('Hello','നമസ്കാരം')}} {{s.participantName}}. {{t('Number of questions','ചോദ്യങ്ങളുടെ എണ്ണം')}} {{s.questionCount}}. {{t('Choose your timing before starting.','തുടങ്ങുന്നതിന് മുമ്പ് സമയം തിരഞ്ഞെടുക്കാം.')}}</p>
+        <p class="muted">{{t('You can skip a question or withdraw before submitting. These situations are hypothetical.','ചോദ്യങ്ങൾ ഒഴിവാക്കാം. സമർപ്പിക്കുന്നതിനു മുമ്പ് പിന്മാറാം. ചോദ്യങ്ങളിലെ സാഹചര്യങ്ങൾ സാങ്കൽപ്പികമാണ്.')}} <a class="text-link" routerLink="/privacy" target="_blank" rel="noopener">{{t('Privacy notice','സ്വകാര്യതാ അറിയിപ്പ്')}}</a></p>
         <form class="stack" [formGroup]="required" (ngSubmit)="saveConsent()">
-          <fieldset><legend>Required consent</legend>
-            <label class="check"><input type="checkbox" formControlName="adult"><span>I am 18 years of age or older.</span></label>
-            <label class="check"><input type="checkbox" formControlName="participate"><span>I freely consent to participate.</span></label>
-            <label class="check"><input type="checkbox" formControlName="shareSubmitted"><span>I consent to administrator access to my submitted answers.</span></label>
+          <fieldset><legend>{{t('Required consent','നിർബന്ധമായ സമ്മതം')}}</legend>
+            <label class="check"><input type="checkbox" formControlName="adult"><span>{{t('I am 18 years of age or older.','എനിക്ക് 18 വയസ്സോ അതിൽ കൂടുതലോ ഉണ്ട്.')}}</span></label>
+            <label class="check"><input type="checkbox" formControlName="participate"><span>{{t('I freely consent to participate.','പങ്കെടുക്കാൻ ഞാൻ സ്വമേധയാ സമ്മതിക്കുന്നു.')}}</span></label>
+            <label class="check"><input type="checkbox" formControlName="shareSubmitted"><span>{{t('I consent to administrator access to my submitted answers.','സമർപ്പിച്ച ഉത്തരങ്ങൾ അഡ്മിന് കാണാൻ ഞാൻ സമ്മതിക്കുന്നു.')}}</span></label>
           </fieldset>
-          <fieldset><legend>Optional permissions</legend>
-            <label class="check"><input type="checkbox" formControlName="live"><span>Share confirmed answers live <small>The administrator can see your choices during the assessment.</small></span></label>
-            <label class="check"><input type="checkbox" formControlName="ai"><span>Allow external AI processing <small>If enabled by this installation, external processing uses anonymous response coverage.</small></span></label>
+          <fieldset><legend>{{t('Optional permissions','ഐച്ഛിക അനുമതികൾ')}}</legend>
+            <label class="check"><input type="checkbox" formControlName="live"><span>{{t('Share confirmed answers live','ഉറപ്പിച്ച ഉത്തരങ്ങൾ തത്സമയം പങ്കിടുക')}} <small>{{t('The administrator can see your choices during the assessment.','വിലയിരുത്തലിനിടെ അഡ്മിന് നിങ്ങളുടെ തിരഞ്ഞെടുപ്പുകൾ കാണാം.')}}</small></span></label>
+            <label class="check"><input type="checkbox" formControlName="ai"><span>{{t('Allow external AI processing','ബാഹ്യ AI ഉപയോഗത്തിന് അനുമതി നൽകുക')}} <small>{{t('If enabled, external processing uses anonymous response coverage.','പ്രവർത്തനക്ഷമമാണെങ്കിൽ, വ്യക്തിയെ തിരിച്ചറിയാനാകാത്ത ഉത്തരക്കണക്കുകളാണ് ബാഹ്യ AI ഉപയോഗിക്കുക.')}}</small></span></label>
           </fieldset>
-          <div class="actions"><button class="button button-primary" type="submit" [disabled]="required.invalid || busy()">Continue <svg class="icon" [lucideIcon]="icons.ArrowRight" [size]="17" aria-hidden="true"></svg></button></div>
+          <div class="actions"><button class="button button-primary" type="submit" [disabled]="required.invalid || busy()">{{t('Continue','തുടരുക')}} <svg class="icon" [lucideIcon]="icons.ArrowRight" [size]="17" aria-hidden="true"></svg></button></div>
         </form>
       </section>
     } @else if (s.status === 'ConsentAccepted') {
       <section class="panel question-card stack">
-        <p class="overline"><svg class="icon" [lucideIcon]="icons.Clock3" [size]="17" aria-hidden="true"></svg> Before you begin</p>
-        <h1>Ready to reflect?</h1>
-        <p class="lead">You’ll see one scenario at a time. Confirm your choice before the timer reaches zero, or choose Skip to continue.</p>
+        <p class="overline"><svg class="icon" [lucideIcon]="icons.Clock3" [size]="17" aria-hidden="true"></svg> {{t('Before you begin','തുടങ്ങുന്നതിനു മുമ്പ്')}}</p>
+        <h1>{{t('Ready to reflect?','തുടങ്ങാൻ തയ്യാറാണോ?')}}</h1>
+        <p class="lead">{{t('You’ll see one scenario at a time. Choose an answer or continue to the next question.','ഒരേസമയം ഒരു സാഹചര്യം കാണാം. ഒരു ഉത്തരം തിരഞ്ഞെടുക്കുക അല്ലെങ്കിൽ അടുത്ത ചോദ്യത്തിലേക്ക് പോകുക.')}}</p>
+        @if (s.bankVersion === '3.0.0') {
+          <label class="field">{{t('Time per question','ഓരോ ചോദ്യത്തിനുമുള്ള സമയം')}}
+            <select [formControl]="timing">
+              <option value="Standard">{{t('Standard (30–60 seconds)','സാധാരണം (30–60 സെക്കൻഡ്)')}}</option>
+              <option value="Extended">{{t('Extended (60–120 seconds)','അധിക സമയം (60–120 സെക്കൻഡ്)')}}</option>
+              <option value="Untimed">{{t('Untimed','സമയപരിധിയില്ല')}}</option>
+            </select>
+          </label>
+        } @else {
         <label class="field">Time per question
           <select [formControl]="accommodation"><option [ngValue]="0">{{s.questionSeconds}} seconds (standard for this invitation)</option>
             @for (seconds of [60, 90, 120, 180]; track seconds) { @if (seconds > s.questionSeconds) { <option [ngValue]="seconds">{{seconds}} seconds</option> } }
           </select>
         </label>
-        <div class="actions"><button class="button button-primary" type="button" (click)="perform('start', {accommodationSeconds: accommodation.value || null})" [disabled]="busy()">Start challenge <svg class="icon" [lucideIcon]="icons.ArrowRight" [size]="17" aria-hidden="true"></svg></button></div>
+        }
+        <div class="actions"><button class="button button-primary" type="button" (click)="perform('start', {accommodationSeconds: accommodation.value || null, timingMode: timing.value})" [disabled]="busy()">{{t('Start challenge','ചലഞ്ച് തുടങ്ങുക')}} <svg class="icon" [lucideIcon]="icons.ArrowRight" [size]="17" aria-hidden="true"></svg></button></div>
       </section>
     } @else if (s.question; as q) {
-      <div class="question-progress"><span>Question <strong>{{q.position}}</strong> of {{s.questionCount}}</span>
+      <div class="question-progress"><span>{{t('Question','ചോദ്യം')}} <strong>{{q.position}}</strong> {{t('of','/')}} {{s.questionCount}}</span>
         <div class="progress-track"><span [style.width.%]="q.position / s.questionCount * 100"></span></div>
-        @if (s.consent?.live) { <span class="badge good">Live sharing on</span> }
+        @if (s.consent?.live) { <span class="badge good">{{t('Live sharing on','തത്സമയ പങ്കിടൽ സജീവം')}}</span> }
       </div>
       <section class="panel question-card stack" [attr.data-question-id]="q.id">
-        <div class="actions question-meta"><p class="overline">{{label(q.type)}}</p>
-          <div class="timer" [class.alert]="questionTime() <= 5" [class.mid]="questionTime() > 5 && questionTime() <= s.questionSeconds / 2"
-            [style.--fraction]="questionTime() / s.questionSeconds * 100 + '%'" role="timer" [attr.aria-label]="questionTime() + ' seconds remaining'"><span>{{questionTime()}}</span></div>
+        <div class="actions question-meta"><p class="overline">{{format(q.type)}}</p>
+          @if (q.timed !== false) {
+            <div class="timer" [class.alert]="questionTime() <= 5" [class.mid]="questionTime() > 5 && questionTime() <= (q.timeSeconds ?? s.questionSeconds) / 2"
+              [style.--fraction]="questionTime() / (q.timeSeconds ?? s.questionSeconds) * 100 + '%'" role="timer" [attr.aria-label]="questionTime() + t(' seconds remaining',' സെക്കൻഡ് ബാക്കി')"><span>{{questionTime()}}</span></div>
+          } @else { <span class="badge">{{t('Untimed','സമയപരിധിയില്ല')}}</span> }
         </div>
-        <h1 class="question-title">{{q.text}}</h1>
+        <h1 class="question-title">
+          @if (q.malayalam) { <svg class="icon translation-icon" [lucideIcon]="icons.Languages" [size]="21" aria-hidden="true"></svg> }
+          {{t(q.text, q.malayalam ?? q.text)}}
+        </h1>
         @if (q.type === 'PriorityRanking') {
-          <p class="muted">Drag an option or use its arrow buttons. Put the highest priority first.</p>
+          <p class="muted">{{t('Drag an option or use its arrow buttons. Put the highest priority first.','ഓപ്ഷനുകൾ വലിച്ചുമാറ്റുകയോ അമ്പടയാളങ്ങൾ ഉപയോഗിക്കുകയോ ചെയ്യുക. ഏറ്റവും പ്രധാനപ്പെട്ടത് ആദ്യം വയ്ക്കുക.')}}</p>
           <ol class="choices ranking" cdkDropList (cdkDropListDropped)="dropRank($event.previousIndex, $event.currentIndex)">
             @for (option of rankOptions(); track option.id; let i = $index) {
-              <li cdkDrag [cdkDragDisabled]="busy() || !questionTime()"><span class="rank-grip" cdkDragHandle aria-hidden="true"><svg class="icon" [lucideIcon]="icons.Grip" [size]="18"></svg></span><b class="option-key">{{i + 1}}</b><span>{{option.text}}</span><div class="actions">
-                <button class="button button-outline" type="button" [disabled]="i === 0" [attr.aria-label]="'Move ' + option.text + ' up'" (click)="reorder(i, -1)"><svg class="icon" [lucideIcon]="icons.ArrowUp" [size]="16" aria-hidden="true"></svg></button>
-                <button class="button button-outline" type="button" [disabled]="i === selected().length - 1" [attr.aria-label]="'Move ' + option.text + ' down'" (click)="reorder(i, 1)"><svg class="icon" [lucideIcon]="icons.ArrowDown" [size]="16" aria-hidden="true"></svg></button>
+              <li cdkDrag [attr.data-option-id]="option.id" [cdkDragDisabled]="busy() || !canAnswerTime()"><span class="rank-grip" cdkDragHandle aria-hidden="true"><svg class="icon" [lucideIcon]="icons.Grip" [size]="18"></svg></span><b class="option-key">{{i + 1}}</b><span>{{t(option.text, option.malayalam ?? option.text)}}</span><div class="actions">
+                <button class="button button-outline" type="button" [disabled]="i === 0" [attr.aria-label]="t('Move ' + option.text + ' up', (option.malayalam ?? option.text) + ' മുകളിലേക്ക്')" (click)="reorder(i, -1)"><svg class="icon" [lucideIcon]="icons.ArrowUp" [size]="16" aria-hidden="true"></svg></button>
+                <button class="button button-outline" type="button" [disabled]="i === selected().length - 1" [attr.aria-label]="t('Move ' + option.text + ' down', (option.malayalam ?? option.text) + ' താഴേക്ക്')" (click)="reorder(i, 1)"><svg class="icon" [lucideIcon]="icons.ArrowDown" [size]="16" aria-hidden="true"></svg></button>
               </div></li>
             }
           </ol>
         } @else {
-          <fieldset class="choices"><legend class="muted">{{q.type === 'MultipleSelection' ? 'Select up to ' + q.maxSelections : 'Choose one response'}}</legend>
+          <fieldset class="choices"><legend class="muted">{{q.type === 'MultipleSelection' ? t('Select up to ' + q.maxSelections, q.maxSelections + ' ഉത്തരങ്ങൾ വരെ തിരഞ്ഞെടുക്കാം') : t('Choose one response','ഒരു ഉത്തരം തിരഞ്ഞെടുക്കുക')}}</legend>
           @for (option of q.options; track option.id) {
             <label class="answer-choice" [class.chosen]="selected().includes(option.id)">
-              <input [type]="q.type === 'MultipleSelection' ? 'checkbox' : 'radio'" name="answer" [checked]="selected().includes(option.id)"
+              <input [type]="q.type === 'MultipleSelection' ? 'checkbox' : 'radio'" name="answer" [attr.data-option-id]="option.id" [checked]="selected().includes(option.id)"
                 [disabled]="q.type === 'MultipleSelection' && !option.exclusive && selected().length === q.maxSelections && !selected().includes(option.id)"
                 (change)="toggleOption(q, option.id)">
-              <span>{{option.text}}</span>
+              <span>{{t(option.text, option.malayalam ?? option.text)}}</span>
             </label>
           }
           </fieldset>
         }
         <div class="actions question-actions">
-          <button class="button button-plain" type="button" (click)="perform('skip', {questionId: q.id})" [disabled]="busy() || !questionTime()">Prefer not to answer</button>
-          <button class="button button-primary" type="button" (click)="perform('answer', {questionId: q.id, optionIds: selected()})" [disabled]="busy() || !questionTime() || !selectedValid()">Next <svg class="icon" [lucideIcon]="icons.ArrowRight" [size]="17" aria-hidden="true"></svg></button>
+          <button class="button button-plain" type="button" (click)="perform('skip', {questionId: q.id})" [disabled]="busy() || !canAnswerTime()">{{t('Prefer not to answer','ഉത്തരം നൽകാതെ തുടരുക')}}</button>
+          <button class="button button-primary" type="button" (click)="perform('answer', {questionId: q.id, optionIds: selected()})" [disabled]="busy() || !canAnswerTime() || !selectedValid()">{{t('Next','അടുത്തത്')}} <svg class="icon" [lucideIcon]="icons.ArrowRight" [size]="17" aria-hidden="true"></svg></button>
         </div>
       </section>
     } @else {
       <section class="panel question-card stack">
-        <p class="overline"><svg class="icon" [lucideIcon]="icons.CheckCircle2" [size]="17" aria-hidden="true"></svg> Review your progress</p>
-        <h1>Ready to submit?</h1><p class="muted">Submission shares your confirmed answers with the administrator and locks your responses.</p>
-        <div class="summary-grid"><div><strong>{{s.questionCount}}</strong>Total</div><div><strong>{{s.progress.answered}}</strong>Answered</div><div><strong>{{s.progress.skipped}}</strong>Skipped</div><div><strong>{{s.progress.timedOut}}</strong>Timed out</div></div>
-        <div class="actions"><button class="button button-primary" type="button" (click)="perform('submit')" [disabled]="busy()">Submit Soul Challenge <svg class="icon" [lucideIcon]="icons.ArrowRight" [size]="17" aria-hidden="true"></svg></button></div>
+        <p class="overline"><svg class="icon" [lucideIcon]="icons.CheckCircle2" [size]="17" aria-hidden="true"></svg> {{t('Review your progress','നിങ്ങളുടെ പുരോഗതി പരിശോധിക്കുക')}}</p>
+        <h1>{{t('Ready to submit?','സമർപ്പിക്കാൻ തയ്യാറാണോ?')}}</h1><p class="muted">{{t('Submission shares your confirmed answers with the administrator and locks your responses.','സമർപ്പിച്ച ഉത്തരങ്ങൾ അഡ്മിന് കാണാം. അതിനുശേഷം ഉത്തരങ്ങൾ മാറ്റാനാവില്ല.')}}</p>
+        <div class="summary-grid"><div><strong>{{s.questionCount}}</strong>{{t('Total','ആകെ')}}</div><div><strong>{{s.progress.answered}}</strong>{{t('Answered','ഉത്തരം നൽകി')}}</div><div><strong>{{s.progress.skipped}}</strong>{{t('Skipped','ഒഴിവാക്കി')}}</div><div><strong>{{s.progress.timedOut}}</strong>{{t('Timed out','സമയം കഴിഞ്ഞു')}}</div></div>
+        <div class="actions"><button class="button button-primary" type="button" (click)="perform('submit')" [disabled]="busy()">{{t('Submit Soul Challenge','Soul Challenge സമർപ്പിക്കുക')}} <svg class="icon" [lucideIcon]="icons.ArrowRight" [size]="17" aria-hidden="true"></svg></button></div>
       </section>
     }
     <div class="session-tools actions">
-      @if (s.consent?.participate && !ended()) { <button class="button button-plain" type="button" (click)="openPrefs()">Sharing preferences</button> }
-      @if (!done() && !ended()) { <button class="button button-plain" type="button" (click)="exitOpen.set(!exitOpen())">Exit challenge</button> }
-      @if (s.deletionRequested) { <span class="badge warn">Deletion requested</span> }
-      @else { <button class="button button-plain" type="button" (click)="deleteDialog.showModal()">Request data deletion</button> }
-      <a class="text-link" routerLink="/help" target="_blank" rel="noopener">Help</a>
+      @if (s.consent?.participate && !ended()) { <button class="button button-plain" type="button" (click)="openPrefs()">{{t('Sharing preferences','പങ്കിടൽ ക്രമീകരണങ്ങൾ')}}</button> }
+      @if (!done() && !ended()) { <button class="button button-plain" type="button" (click)="exitOpen.set(!exitOpen())">{{t('Exit challenge','ചലഞ്ചിൽനിന്ന് പുറത്തുകടക്കുക')}}</button> }
+      @if (s.deletionRequested) { <span class="badge warn">{{t('Deletion requested','ഇല്ലാതാക്കാൻ അപേക്ഷിച്ചു')}}</span> }
+      @else { <button class="button button-plain" type="button" (click)="deleteDialog.showModal()">{{t('Request data deletion','ഡാറ്റ ഇല്ലാതാക്കാൻ അപേക്ഷിക്കുക')}}</button> }
+      <a class="text-link" routerLink="/help" target="_blank" rel="noopener">{{t('Help','സഹായം')}}</a>
     </div>
-    <dialog #deleteDialog aria-labelledby="delete-title"><div class="stack"><h2 id="delete-title">Request deletion?</h2>
-      <p class="muted">The administrator will receive your request to delete your challenge data. Any current result access will close.</p>
-      <div class="actions"><button class="button button-outline" type="button" (click)="deleteDialog.close()">Back</button>
-      <button class="button button-danger" type="button" (click)="deleteDialog.close(); perform('deletion-request')" [disabled]="busy()">Confirm deletion request</button></div>
+    <dialog #deleteDialog aria-labelledby="delete-title"><div class="stack"><h2 id="delete-title">{{t('Request deletion?','ഇല്ലാതാക്കാൻ അപേക്ഷിക്കണോ?')}}</h2>
+      <p class="muted">{{t('The administrator will receive your request to delete your challenge data. Any current result access will close.','ചലഞ്ച് ഡാറ്റ ഇല്ലാതാക്കാനുള്ള അപേക്ഷ അഡ്മിന് ലഭിക്കും. നിലവിലുള്ള ഫലപ്രവേശനം അവസാനിക്കും.')}}</p>
+      <div class="actions"><button class="button button-outline" type="button" (click)="deleteDialog.close()">{{t('Back','തിരികെ')}}</button>
+      <button class="button button-danger" type="button" (click)="deleteDialog.close(); perform('deletion-request')" [disabled]="busy()">{{t('Confirm deletion request','അപേക്ഷ സ്ഥിരീകരിക്കുക')}}</button></div>
     </div></dialog>
     @if (prefsOpen()) {
       <form class="panel stack" [formGroup]="prefs" (ngSubmit)="perform('preferences', prefs.getRawValue())">
-        <h2>Sharing preferences</h2>
-        @if (!done()) { <label class="check"><input type="checkbox" formControlName="live"> Share confirmed answers live</label> }
-        <label class="check"><input type="checkbox" formControlName="ai" [attr.aria-disabled]="done() && !s.consent?.ai ? 'true' : null"> Allow external AI processing</label>
-        <div class="actions"><button class="button button-primary" [disabled]="busy()" type="submit">Save preferences</button><button class="button button-outline" type="button" (click)="prefsOpen.set(false)">Close</button></div>
+        <h2>{{t('Sharing preferences','പങ്കിടൽ ക്രമീകരണങ്ങൾ')}}</h2>
+        @if (!done()) { <label class="check"><input type="checkbox" formControlName="live"> {{t('Share confirmed answers live','ഉറപ്പിച്ച ഉത്തരങ്ങൾ തത്സമയം പങ്കിടുക')}}</label> }
+        <label class="check"><input type="checkbox" formControlName="ai" [attr.aria-disabled]="done() && !s.consent?.ai ? 'true' : null"> {{t('Allow external AI processing','ബാഹ്യ AI ഉപയോഗത്തിന് അനുമതി നൽകുക')}}</label>
+        <div class="actions"><button class="button button-primary" [disabled]="busy()" type="submit">{{t('Save preferences','ക്രമീകരണങ്ങൾ സൂക്ഷിക്കുക')}}</button><button class="button button-outline" type="button" (click)="prefsOpen.set(false)">{{t('Close','അടയ്ക്കുക')}}</button></div>
       </form>
     }
     @if (exitOpen()) {

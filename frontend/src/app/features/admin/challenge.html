@@ -17,13 +17,13 @@
       <div class="detail-stats">
         <div><strong>{{data.progress.presented}} / {{c.questionCount}}</strong><span>Question position</span></div>
         <div><strong>{{((data.progress.answered + data.progress.skipped + data.progress.timedOut) / c.questionCount * 100).toFixed(0)}}%</strong><span>Progress</span></div>
-        <div><strong>{{data.currentDeadline ? time() + 's' : '—'}}</strong><span>Current countdown</span></div>
+        <div><strong>{{data.timingMode === 'Untimed' ? 'Untimed' : data.currentDeadline ? time() + 's' : '—'}}</strong><span>Current countdown</span></div>
         <div><strong>{{elapsed()}}s</strong><span>Elapsed time</span></div>
         <div><strong>{{data.progress.answered}}</strong><span>Answered</span></div>
         <div><strong>{{data.progress.skipped}}</strong><span>Skipped</span></div>
         <div><strong>{{data.progress.timedOut}}</strong><span>Timed out</span></div>
       </div>
-      <p class="muted small">ID <code>{{c.id}}</code><br>Last activity {{c.lastActivity | date:'medium'}} · Last seen {{c.lastSeen ? (c.lastSeen | date:'medium') : '—'}}</p>
+      <p class="muted small">ID <code>{{c.id}}</code> · Bank {{c.bankVersion ?? '1.0.0'}} · {{data.language === 'ml' ? 'Malayalam' : 'English'}}<br>Last activity {{c.lastActivity | date:'medium'}} · Last seen {{c.lastSeen ? (c.lastSeen | date:'medium') : '—'}}</p>
     </section>
     <section class="panel stack">
       <h2>Access and consent</h2>
@@ -42,14 +42,32 @@
     </section>
     @if (liveMode) {
       <section class="panel stack wide">
-        <div class="actions"><h2>Live responses</h2><span class="badge" [class.good]="online()">{{online() ? 'Live updates' : 'Periodic sync'}}</span></div>
+        <div class="actions"><h2>{{c.bankVersion === '3.0.0' ? 'Live Intelligence' : 'Live responses'}}</h2><span class="badge" [class.good]="online()">{{online() ? 'Live updates' : 'Periodic sync'}}</span>
+          @if (data.ai; as ai) { <span class="badge">AI {{label(ai.status)}}</span> }
+          @if (c.bankVersion === '3.0.0') {
+            <button class="button button-outline" type="button" (click)="paused.set(!paused())">{{paused() ? 'Resume Live Preview' : 'Pause Live Preview'}}</button>
+            <sc-language-switch [language]="previewLanguage()" (changeLanguage)="previewLanguage.set($event)" />
+          }
+        </div>
         @if (!data.consent?.live) { <p class="notice"><svg class="icon" [lucideIcon]="icons.ShieldCheck" [size]="16" aria-hidden="true"></svg> Live answer sharing is disabled by the participant.</p> }
+        @else if (paused()) { <p class="notice" role="status">Live preview paused. Progress continues above.</p> }
         @else if (!data.answers.length) { <div class="empty"><img src="/assets/emblem.svg" alt=""><p>Waiting for the participant to start.</p></div> }
         @else {
+          @if (data.currentQuestion; as current) { <p class="muted">Current difficulty {{current.difficulty === 'Introductory' ? 'Easy' : label(current.difficulty)}}</p> }
+          @if (data.preliminary; as summary) {
+            <details open class="stack"><summary>Preliminary deterministic analysis</summary>
+              <sc-summary-view [summary]="summary" [language]="previewLanguage()" />
+            </details>
+          }
+          @if (data.preliminaryAi; as suggested) {
+            <details><summary>Optional AI-assisted preview</summary><p>{{suggested.executiveSummary}}</p>
+              <small class="muted">{{suggested.evidenceReferences.join(' · ')}}</small>
+            </details>
+          }
           @for (answer of data.answers; track answer.id) {
-            <article class="live-answer"><span class="badge">{{answer.position}} · {{label(answer.category)}} · {{label(answer.status)}}</span>
-              <p>{{answer.text}}</p>
-              @if (answer.answer.length) { <strong>{{answer.answer.join(' / ')}}</strong> }
+            <article class="live-answer" [attr.lang]="previewLanguage()"><span class="badge">{{answer.position}} · {{label(answer.category)}} · {{label(answer.status)}}</span>
+              <p>{{previewLanguage() === 'ml' ? answer.malayalam ?? answer.text : answer.text}}</p>
+              @if (answer.answer.length) { <strong>{{(previewLanguage() === 'ml' ? answer.malayalamAnswer ?? answer.answer : answer.answer).join(' / ')}}</strong> }
             </article>
           }
         }

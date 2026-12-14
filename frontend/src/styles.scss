@@ -126,3 +126,14 @@ dialog::backdrop { background: #000a; }
 @media (prefers-reduced-motion: reduce) {
   *,*::before,*::after { animation-duration: .001ms !important; scroll-behavior: auto !important; transition-duration: .001ms !important; }
 }
+@font-face {
+  font-family: 'Noto Sans Malayalam';
+  src: url('/assets/noto-sans-malayalam.woff2') format('woff2');
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+}
+:lang(ml) {
+  --display: 'Noto Sans Malayalam', 'Space Grotesk Variable', sans-serif;
+  font-family: 'Noto Sans Malayalam', sans-serif;
+}

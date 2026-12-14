@@ -200,9 +200,15 @@ namespace SoulChallenge.Infrastructure.Migrations
                     b.Property<string>("AiModel")
                         .HasColumnType("text");
 
+                    b.Property<Guid?>("ApprovedRevisionId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("Content")
                         .IsRequired()
                         .HasColumnType("jsonb");
+
+                    b.Property<Guid?>("DraftRevisionId")
+                        .HasColumnType("uuid");
 
                     b.Property<DateTimeOffset>("GeneratedAt")
                         .HasColumnType("timestamp with time zone");
@@ -227,6 +233,13 @@ namespace SoulChallenge.Infrastructure.Migrations
                 {
                     b.Property<int>("Id")
                         .HasColumnType("integer");
+
+                    b.Property<bool?>("AiEnabled")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("AiProvider")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
 
                     b.Property<int>("DefaultQuestionCount")
                         .HasColumnType("integer");
@@ -295,12 +308,31 @@ namespace SoulChallenge.Infrastructure.Migrations
                     b.Property<string>("InvitationHash")
                         .HasColumnType("text");
 
+                    b.Property<string>("Language")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(2)
+                        .HasColumnType("character varying(2)")
+                        .HasDefaultValue("en");
+
                     b.Property<DateTimeOffset>("LastActivity")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset?>("LiveAiClaimedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset?>("LiveAiDueAt")
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("ParticipantName")
                         .IsRequired()
                         .HasColumnType("text");
+
+                    b.Property<string>("PreliminaryAi")
+                        .HasColumnType("jsonb");
+
+                    b.Property<string>("PreliminarySummary")
+                        .HasColumnType("jsonb");
 
                     b.Property<int>("QuestionCount")
                         .HasColumnType("integer");
@@ -333,6 +365,9 @@ namespace SoulChallenge.Infrastructure.Migrations
                     b.Property<Guid>("TemplateId")
                         .HasColumnType("uuid");
 
+                    b.Property<int>("TimingMode")
+                        .HasColumnType("integer");
+
                     b.Property<string>("Title")
                         .HasColumnType("text");
 
@@ -342,6 +377,9 @@ namespace SoulChallenge.Infrastructure.Migrations
 
                     b.HasIndex("InvitationHash")
                         .IsUnique();
+
+                    b.HasIndex("LiveAiDueAt")
+                        .HasFilter("\"LiveAiDueAt\" IS NOT NULL");
 
                     b.HasIndex("Status");
 
@@ -381,6 +419,9 @@ namespace SoulChallenge.Infrastructure.Migrations
 
                     b.Property<int>("Status")
                         .HasColumnType("integer");
+
+                    b.Property<bool>("TranslationAllowanceUsed")
+                        .HasColumnType("boolean");
 
                     b.HasKey("Id");
 
@@ -598,8 +639,14 @@ namespace SoulChallenge.Infrastructure.Migrations
                     b.Property<Guid>("ChallengeId")
                         .HasColumnType("uuid");
 
+                    b.Property<string>("Commentary")
+                        .HasColumnType("jsonb");
+
                     b.Property<string>("Note")
                         .HasColumnType("text");
+
+                    b.Property<Guid?>("SourceRevisionId")
+                        .HasColumnType("uuid");
 
                     b.Property<int>("Status")
                         .HasColumnType("integer");
@@ -615,6 +662,9 @@ namespace SoulChallenge.Infrastructure.Migrations
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("ApprovedRevisionId")
                         .HasColumnType("uuid");
 
                     b.Property<Guid>("ChallengeId")

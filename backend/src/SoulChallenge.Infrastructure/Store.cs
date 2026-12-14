@@ -59,7 +59,11 @@ public sealed class Store(DbContextOptions<Store> options) : IdentityDbContext<A
         {
             e.Property(x => x.Revision).IsConcurrencyToken();
             e.Property(x => x.BankVersion).HasMaxLength(16).HasDefaultValue(BankVersions.V1);
+            e.Property(x => x.Language).HasMaxLength(2).HasDefaultValue("en");
             JsonColumn(e.Property(x => x.SelectionPool));
+            JsonColumn(e.Property(x => x.PreliminarySummary));
+            JsonColumn(e.Property(x => x.PreliminaryAi));
+            e.HasIndex(x => x.LiveAiDueAt).HasFilter("\"LiveAiDueAt\" IS NOT NULL");
             e.HasIndex(x => x.Status);
             e.HasIndex(x => x.CreatedAt);
             e.HasIndex(x => x.InvitationHash).IsUnique();
@@ -118,7 +122,12 @@ public sealed class Store(DbContextOptions<Store> options) : IdentityDbContext<A
             JsonColumn(e.Property(x => x.Ai));
             Parent(e, x => x.ChallengeId);
         });
-        b.Entity<ReportRevision>(e => { e.HasIndex(x => new { x.ChallengeId, x.At }); Parent(e, x => x.ChallengeId); });
+        b.Entity<ReportRevision>(e =>
+        {
+            e.HasIndex(x => new { x.ChallengeId, x.At });
+            JsonColumn(e.Property(x => x.Commentary));
+            Parent(e, x => x.ChallengeId);
+        });
         b.Entity<ResultRevealSession>(e =>
         {
             e.HasIndex(x => new { x.ChallengeId, x.StartsAt });
@@ -131,7 +140,11 @@ public sealed class Store(DbContextOptions<Store> options) : IdentityDbContext<A
             e.HasIndex(x => x.At);
             e.HasOne<Challenge>().WithMany().HasForeignKey(x => x.ChallengeId).OnDelete(DeleteBehavior.SetNull);
         });
-        b.Entity<ApplicationSetting>().Property(x => x.Id).ValueGeneratedNever();
+        b.Entity<ApplicationSetting>(e =>
+        {
+            e.Property(x => x.Id).ValueGeneratedNever();
+            e.Property(x => x.AiProvider).HasMaxLength(16);
+        });
         b.Entity<AiRequestUsage>().HasKey(x => x.Day);
     }
 

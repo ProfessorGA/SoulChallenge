@@ -38,6 +38,7 @@ public static class Bootstrap
             });
         await db.SaveChangesAsync(ct);
         await QuestionBankService.SeedV2(db, ct);
+        await QuestionBankService.SeedV3(db, ct);
         var roles = scope.ServiceProvider.GetRequiredService<RoleManager<IdentityRole<Guid>>>();
         var users = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
         if (!await roles.RoleExistsAsync(Secrets.Admin))

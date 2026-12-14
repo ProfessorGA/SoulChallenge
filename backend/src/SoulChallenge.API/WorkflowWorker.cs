@@ -7,7 +7,7 @@ namespace SoulChallenge.API;
 
 public sealed class WorkflowWorker(IServiceScopeFactory scopeFactory, TimeProvider clock, ILogger<WorkflowWorker> logger) : BackgroundService
 {
-    protected override Task ExecuteAsync(CancellationToken ct) => Task.WhenAll(Run(Maintain, ct), Run(TryAnalyse, ct));
+    protected override Task ExecuteAsync(CancellationToken ct) => Task.WhenAll(Run(Maintain, ct), Run(TryAnalyse, ct), Run(TryLiveAssistance, ct));
 
     private async Task Run(Func<CancellationToken, Task> pass, CancellationToken ct)
     {
@@ -55,6 +55,49 @@ public sealed class WorkflowWorker(IServiceScopeFactory scopeFactory, TimeProvid
         }
     }
 
+    private async Task TryLiveAssistance(CancellationToken ct)
+    {
+        await using var scope = scopeFactory.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<Store>();
+        var now = clock.GetUtcNow();
+        var id = await db.Challenges.Where(c => c.LiveAiDueAt <= now).OrderBy(c => c.LiveAiDueAt)
+            .Select(c => (Guid?)c.Id).FirstOrDefaultAsync(ct);
+        if (id is null) return;
+        ReportContent content;
+        async Task<bool> Permitted(CancellationToken token) =>
+            await db.Challenges.AsNoTracking().AnyAsync(c => c.Id == id && c.Status == Stage.InProgress, token) &&
+            await db.CurrentConsent(id.Value, token) is { Ai: true, Live: true } &&
+            !await db.Deletions.AnyAsync(x => x.ChallengeId == id, token);
+        await using (var claim = await db.Database.BeginTransactionAsync(ct))
+        {
+            var challenge = await db.LockChallenge(id.Value, ct);
+            if (challenge?.LiveAiDueAt is not { } due || due > now) return;
+            challenge.LiveAiDueAt = null;
+            if (challenge.LiveAiClaimedAt is not null || !await Permitted(ct))
+            {
+                await db.SaveChangesAsync(ct);
+                await claim.CommitAsync(ct);
+                return;
+            }
+            challenge.LiveAiClaimedAt = now;
+            var history = await db.QuestionsFor(id.Value, ct);
+            content = scope.ServiceProvider.GetRequiredService<IAssessmentAnalysisService>().Analyse(history, 3);
+            await db.SaveChangesAsync(ct);
+            await claim.CommitAsync(ct);
+        }
+        var answer = await scope.ServiceProvider.GetRequiredService<IAiAnalysisService>().EnhanceAsync(content, Permitted, ct);
+        if (answer.Content is null) return;
+        db.ChangeTracker.Clear();
+        await using var finish = await db.Database.BeginTransactionAsync(ct);
+        var target = await db.LockChallenge(id.Value, ct);
+        if (target is null || !await Permitted(ct)) return;
+        target.PreliminaryAi = answer.Content;
+        ParticipantFlow.Touch(target, clock.GetUtcNow());
+        await db.SaveChangesAsync(ct);
+        await finish.CommitAsync(ct);
+        await scope.ServiceProvider.GetRequiredService<LiveEvents>().Publish(id.Value, "SessionStateChanged");
+    }
+
     private async Task TryAnalyse(CancellationToken ct)
     {
         await using var scope = scopeFactory.CreateAsyncScope();
@@ -81,7 +124,15 @@ public sealed class WorkflowWorker(IServiceScopeFactory scopeFactory, TimeProvid
                 var history = await db.QuestionsFor(id.Value, ct);
                 var threshold = await db.Settings.Select(x => x.MinimumIndexResponses).SingleAsync(ct);
                 content = scope.ServiceProvider.GetRequiredService<IAssessmentAnalysisService>().Analyse(history, threshold);
-                db.Reports.Add(new() { ChallengeId = id.Value, Content = content, GeneratedAt = now, Status = ReportStatus.AwaitingReview });
+                var created = new AnalysisReport { ChallengeId = id.Value, Content = content, GeneratedAt = now, Status = ReportStatus.AwaitingReview };
+                if (challenge.BankVersion == BankVersions.V3)
+                {
+                    var draft = new ReportRevision { ChallengeId = id.Value, At = now, Status = ReportStatus.AwaitingReview };
+                    db.ReportRevisions.Add(draft);
+                    created.DraftRevisionId = draft.Id;
+                    challenge.PreliminarySummary = null;
+                }
+                db.Reports.Add(created);
                 challenge.Status = Stage.AnalysisCompleted;
                 ParticipantFlow.Touch(challenge, now);
                 db.Log(now, "AnalysisCompleted", challenge.Id);

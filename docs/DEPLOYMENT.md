@@ -1,5 +1,9 @@
 # Production deployment
 
+## V3 rollout
+
+Apply both additive V3 migrations and run the idempotent initializer with the existing direct Neon migration role. Confirm the 300 V3 version-one rows and the retained V1/V2 banks before the application release. The prior V2 backend filters its question reads by bank. After GitHub checks pass, wait for the matching Render deployment before promoting the staged Vercel frontend. Verify the new release with a synthetic V3 session, both report languages, and a temporary reveal.
+
 Use the existing [GitHub repository](https://github.com/ProfessorGA/SoulChallenge) and existing Neon, Render, and Vercel accounts. Repository visibility and provider plans are account settings. Verify free-tier eligibility for the intended use before enabling production.
 
 ## Live production

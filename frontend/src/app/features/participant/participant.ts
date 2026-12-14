@@ -3,23 +3,30 @@ import { CdkDrag, CdkDragHandle, CdkDropList, moveItemInArray } from '@angular/c
 import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
-import { LucideArrowDown as ArrowDown, LucideArrowLeft as ArrowLeft, LucideArrowRight as ArrowRight, LucideArrowUp as ArrowUp, LucideCheck as Check, LucideCircleCheck as CheckCircle2, LucideClock3 as Clock3, LucideEye as Eye, LucideGripVertical as Grip, LucideLockKeyhole as LockKeyhole, LucideDynamicIcon, LucideShieldCheck as ShieldCheck, LucideWifiOff as WifiOff } from '@lucide/angular';
+import { LucideArrowDown as ArrowDown, LucideArrowLeft as ArrowLeft, LucideArrowRight as ArrowRight, LucideArrowUp as ArrowUp, LucideCheck as Check, LucideCircleCheck as CheckCircle2, LucideClock3 as Clock3, LucideEye as Eye, LucideGripVertical as Grip, LucideLanguages as Languages, LucideLockKeyhole as LockKeyhole, LucideDynamicIcon, LucideShieldCheck as ShieldCheck, LucideWifiOff as WifiOff } from '@lucide/angular';
 import { Api, ApiError, errorText, recoveryToken } from '../../core/api';
-import { Question, Results, Session, completeStages, label, terminalStages } from '../../core/models';
+import { Language, Question, QuestionType, Results, Session, TimingMode, completeStages, label, terminalStages } from '../../core/models';
+import { Localization, malayalamFormat } from '../../core/localization';
 import { Realtime } from '../../core/realtime';
 import { Brand } from '../../shared/brand';
+import { LanguageSwitch } from '../../shared/language-switch';
+import { SummaryView } from '../../shared/summary-view';
 
 import { movePriority, secondsRemaining, toggleMultiple } from '../../core/interaction';
 
-@Component({ imports: [Brand, RouterLink, ReactiveFormsModule, LucideDynamicIcon, CdkDrag, CdkDragHandle, CdkDropList], templateUrl: './participant.html', styleUrl: './participant.scss' })
+@Component({ imports: [Brand, LanguageSwitch, SummaryView, RouterLink, ReactiveFormsModule, LucideDynamicIcon, CdkDrag, CdkDragHandle, CdkDropList], templateUrl: './participant.html', styleUrl: './participant.scss' })
 export class Participant {
   private readonly api = inject(Api);
   private readonly route = inject(ActivatedRoute);
   private readonly location = inject(Location);
   private readonly destroy = inject(DestroyRef);
   private readonly fb = inject(FormBuilder).nonNullable;
+  readonly locale = inject(Localization);
+  readonly t = this.locale.text;
+  readonly changingLanguage = signal(false);
+  readonly timing = this.fb.control<TimingMode>('Standard');
   readonly invitationEntry = this.route.snapshot.routeConfig?.path?.startsWith('join') === true;
-  readonly icons = { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Check, CheckCircle2, Clock3, Eye, Grip, LockKeyhole, ShieldCheck, WifiOff };
+  readonly icons = { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Check, CheckCircle2, Clock3, Eye, Grip, Languages, LockKeyhole, ShieldCheck, WifiOff };
   readonly label = label;
   readonly state = signal<Session | null>(null);
   readonly results = signal<Results | null>(null);
@@ -31,6 +38,7 @@ export class Participant {
   readonly flash = signal('');
   readonly expiration = signal(0);
   readonly questionTime = signal(0);
+  readonly canAnswerTime = computed(() => this.state()?.question?.timed === false || this.questionTime() > 0);
   readonly prefsOpen = signal(false);
   readonly exitOpen = signal(false);
   readonly required = this.fb.group({adult: [false, Validators.requiredTrue], participate: [false, Validators.requiredTrue], shareSubmitted: [false, Validators.requiredTrue], live: [false], ai: [false]});
@@ -49,7 +57,7 @@ export class Participant {
 
   private readonly realtime = new Realtime(this.api, 'participant', event => {
     if (event === 'ResultAccessRevoked' || event === 'ResultAccessExpired') this.clearResults();
-    if (event === 'QuestionTimedOut') this.flash.set('The previous response window ended.');
+    if (event === 'QuestionTimedOut') this.flash.set(this.t('The previous response window ended.', 'മുമ്പത്തെ ചോദ്യത്തിനുള്ള സമയം അവസാനിച്ചു.'));
     void this.sync();
   });
   readonly live = this.realtime.online;
@@ -81,14 +89,14 @@ export class Participant {
           recoveryKey = recoveryToken();
           sessionStorage.setItem(key, recoveryKey);
         }
-        const joined = await this.api.post<{ token: string }>('participant/join', { invitationToken, recoveryKey }, 'public');
+        const joined = await this.api.post<{ token: string }>('participant/join', { invitationToken, recoveryKey, language: this.locale.language() }, 'public');
         this.api.setParticipant(joined.token);
         sessionStorage.removeItem(key);
         this.location.replaceState('/challenge');
       }
       await this.sync();
       if (this.state() && !this.disposed) void this.realtime.start();
-    } catch (error) { this.error.set(errorText(error)); }
+    } catch (error) { this.error.set(this.t(errorText(error), 'സെഷൻ തുറക്കാനായില്ല. വീണ്ടും ശ്രമിക്കുക.')); }
     finally { this.loading.set(false); }
   }
 
@@ -98,7 +106,7 @@ export class Participant {
     try {
       this.accept(await this.api.get<Session>('participant/session', 'participant'));
       this.connected.set(true);
-      if (this.error() === 'Connection interrupted. Reconnecting…') this.error.set('');
+      if (this.error() === this.t('Connection interrupted. Reconnecting…','ബന്ധം തടസ്സപ്പെട്ടു. വീണ്ടും ബന്ധിപ്പിക്കുന്നു…')) this.error.set('');
     } catch (error) {
       if (this.disposed) return;
       this.connected.set(false);
@@ -106,8 +114,10 @@ export class Participant {
         this.api.clearParticipant();
         this.clearResults();
         this.state.set(null);
-        this.error.set('This session is unavailable. Resume from your original browser tab, or start a new challenge from home.');
-      } else this.error.set(this.state() ? 'Connection interrupted. Reconnecting…' : errorText(error));
+        this.error.set(this.t('This session is unavailable. Resume from your original browser tab, or start a new challenge from home.',
+          'ഈ സെഷൻ ലഭ്യമല്ല. നേരത്തേ ഉപയോഗിച്ച ടാബിൽ തുടരുകയോ ഹോം പേജിൽനിന്ന് പുതിയത് തുടങ്ങുകയോ ചെയ്യുക.'));
+      } else this.error.set(this.state() ? this.t('Connection interrupted. Reconnecting…','ബന്ധം തടസ്സപ്പെട്ടു. വീണ്ടും ബന്ധിപ്പിക്കുന്നു…') :
+        this.t(errorText(error),'ബന്ധിപ്പിക്കാനായില്ല. വീണ്ടും ശ്രമിക്കുക.'));
     } finally { this.fetching = false; this.nextSync = performance.now() + (this.live() ? 5000 : 1800); }
   }
 
@@ -118,8 +128,9 @@ export class Participant {
       this.selected.set(data.question?.type === 'PriorityRanking' ? data.question.options.map(option => option.id) : []);
     }
     this.lastUpdate = performance.now();
+    if (data.language && !this.changingLanguage()) this.locale.set(data.language);
     this.state.set(data);
-    if (data.question) this.questionTime.set(secondsRemaining(data.question.deadline, data.serverTime, 0));
+    if (data.question?.timed !== false && data.question) this.questionTime.set(secondsRemaining(data.question.deadline, data.serverTime, 0));
     if (!data.revealExpiresAt) {
       this.clearResults();
       this.resultAttempt = '';
@@ -172,12 +183,28 @@ export class Participant {
       if (!remaining) this.clearResults();
     }
     if (!state) return;
-    if (state.question) {
+    if (state.question && state.question.timed !== false) {
       const remaining = secondsRemaining(state.question.deadline, state.serverTime, now - this.lastUpdate);
       this.questionTime.set(remaining);
       if (remaining === 0 && now >= this.nextSync - 1000) void this.sync();
     }
     if (now >= this.nextSync) void this.sync();
+  }
+
+  format(type: QuestionType) { return this.t(label(type), malayalamFormat(type)); }
+
+  async switchLanguage(language: Language) {
+    if (this.changingLanguage() || this.locale.language() === language) return;
+    this.locale.set(language);
+    if (!this.state()) return;
+    this.changingLanguage.set(true);
+    try {
+      const state = await this.api.post<Session>('participant/language', { language, questionId: this.state()?.question?.id }, 'participant');
+      this.accept(state);
+    } catch (error) {
+      this.locale.set(this.state()?.language ?? 'en');
+      this.error.set(this.t(errorText(error), 'ഭാഷാ ക്രമീകരണം മാറ്റാനായില്ല. വീണ്ടും ശ്രമിക്കുക.'));
+    } finally { this.changingLanguage.set(false); }
   }
 
   async perform(action: string, body?: unknown) {
@@ -188,10 +215,10 @@ export class Participant {
     try {
       this.accept(await this.api.post<Session>('participant/' + action, body, 'participant'));
       this.connected.set(true);
-      if (action === 'deletion-request') this.flash.set('Your deletion request has been recorded.');
-      if (action === 'preferences') { this.prefsOpen.set(false); this.flash.set('Sharing preferences updated.'); }
+      if (action === 'deletion-request') this.flash.set(this.t('Your deletion request has been recorded.','ഡാറ്റ ഇല്ലാതാക്കാനുള്ള അപേക്ഷ രേഖപ്പെടുത്തി.'));
+      if (action === 'preferences') { this.prefsOpen.set(false); this.flash.set(this.t('Sharing preferences updated.','പങ്കിടൽ ക്രമീകരണങ്ങൾ പുതുക്കി.')); }
       if (action === 'withdraw') this.exitOpen.set(false);
-    } catch (error) { this.error.set(errorText(error)); }
+    } catch (error) { this.error.set(this.t(errorText(error),'ഈ നടപടി പൂർത്തിയാക്കാനായില്ല. വീണ്ടും ശ്രമിക്കുക.')); }
     finally { this.busy.set(false); }
   }
 
@@ -207,7 +234,7 @@ export class Participant {
   reorder(index: number, delta: number) { this.selected.update(values => movePriority(values, index, delta)); }
 
   dropRank(from: number, to: number) {
-    if (from === to || this.busy() || !this.questionTime()) return;
+    if (from === to || this.busy() || !this.canAnswerTime()) return;
     this.selected.update(values => {
       const reordered = [...values];
       moveItemInArray(reordered, from, to);

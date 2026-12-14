@@ -1,5 +1,7 @@
 # Security
 
+V3 language changes are authenticated and locked to the participant's challenge. The one-time timer allowance applies only to the still-active presentation. Live responses and preliminary synthesis use current explicit sharing consent, with separate AI consent for any external preview. A V3 reveal grant carries the immutable approval revision and its original expiration.
+
 ASP.NET Core Identity enforces password requirements and account lockout. Public administrator registration is absent. Login requests are rate-limited. Optional TOTP uses an authenticator key and requires a valid setup code. Password and TOTP changes revoke prior administrator sessions.
 
 Administrator access JWTs last at most five minutes. A tab-scoped rotating refresh credential lasts up to eight hours and is hashed in PostgreSQL. Reuse of a consumed refresh credential revokes its session family. Participant credentials are hashed and scoped to one challenge for 24 hours. Invitation hashes are checked for expiry and single-client recovery. Newly issued URLs keep the token in the browser fragment, which is omitted from HTTP requests. The older path-based join route remains supported for direct navigation.

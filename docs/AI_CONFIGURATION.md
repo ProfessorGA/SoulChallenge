@@ -2,6 +2,10 @@
 
 Default `Ai__Enabled=false` and `Ai__AllowExternalProcessing=false` keep all analysis local. The deterministic report is available independently of AI.
 
+V3 supports deployment-configured providers, including `Ai__Providers__gemini__Model` and `Ai__Providers__openai__Model` with the corresponding `ApiKey` and optional `BaseUrl`. The original single-provider variable names remain supported. Deployment permission governs the administrator controls. The dashboard uses a synthetic connectivity test and displays anonymous quota usage and fallback status.
+
+With both live-sharing and AI consent, a challenge can send one debounced live batch after twelve confirmed answers. The final report has its own optional enhancement. Outbound requests contain allowlisted categories and counts with temporary reference aliases. Raw prompts, options, answers, names and identifiers stay in the service.
+
 | Variable | Use |
 |---|---|
 | `Ai__Enabled` | Enable the enhancement subsystem. |

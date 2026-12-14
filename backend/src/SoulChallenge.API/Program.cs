@@ -119,6 +119,9 @@ builder.Services.AddProblemDetails();
 builder.Services.AddOpenApi();
 builder.Services.AddSingleton<IQuestionSelectionService, QuestionSelectionService>();
 builder.Services.AddSingleton<AdaptiveQuestionEngine>();
+builder.Services.AddSingleton<AdaptiveAssessmentEngine>();
+builder.Services.AddSingleton<SoulSummaryGenerationService>();
+builder.Services.AddMemoryCache();
 builder.Services.AddScoped<QuestionBankService>();
 builder.Services.AddScoped<QuestionSelectionHistoryService>();
 builder.Services.AddSingleton<AssessmentAnalysisService>();
@@ -126,7 +129,8 @@ builder.Services.AddSingleton<IAssessmentScoringService>(s => s.GetRequiredServi
 builder.Services.AddSingleton<IResponseConsistencyService>(s => s.GetRequiredService<AssessmentAnalysisService>());
 builder.Services.AddSingleton<IAssessmentAnalysisService>(s => s.GetRequiredService<AssessmentAnalysisService>());
 builder.Services.AddSingleton<IReportGenerationService, ReportGenerationService>();
-builder.Services.AddSingleton<IAiAnalysisService, AiAnalysisService>();
+builder.Services.AddSingleton<AiAnalysisService>();
+builder.Services.AddSingleton<IAiAnalysisService>(services => services.GetRequiredService<AiAnalysisService>());
 builder.Services.AddHttpClient("ai", client => client.Timeout = Timeout.InfiniteTimeSpan)
     .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
 builder.Services.AddSingleton<LiveEvents>();
@@ -136,6 +140,7 @@ builder.Services.AddScoped<AdminChallenges>();
 builder.Services.AddScoped<AdminLibrary>();
 builder.Services.AddScoped<AdminReports>();
 builder.Services.AddHostedService<WorkflowWorker>();
+builder.Services.AddHostedService<AiConnectivityWorker>();
 
 var app = builder.Build();
 if (initialize)

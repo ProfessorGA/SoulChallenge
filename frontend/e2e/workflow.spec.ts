@@ -21,10 +21,11 @@ async function adminLogin(browser: Browser) {
   return { ctx, page };
 }
 
-async function invitation(admin: Page, name: string, count = 15) {
+async function invitation(admin: Page, name: string, count = 15, bankVersion = '2.0.0') {
   await admin.goto('/admin/challenges/create');
   await admin.getByLabel('Participant display name').fill(name);
-  await admin.getByLabel('Question count').fill(String(count));
+  await admin.getByLabel('Question bank').selectOption(bankVersion);
+  if (bankVersion !== '3.0.0') await admin.getByLabel('Question count').fill(String(count));
   await admin.getByRole('button', { name: 'Create invitation' }).click();
   await expect(admin.getByRole('img', { name: /QR code/ })).toBeVisible();
   return admin.getByRole('textbox', { name: 'Invitation link' }).inputValue();
@@ -181,7 +182,7 @@ test('a participant can enter their details on the homepage and begin answering 
   await page.getByRole('link', { name: 'Start the challenge', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Start your Soul Challenge' })).toBeVisible();
   await page.getByLabel('Display name').fill('Synthetic public participant');
-  await page.getByLabel('Time per question').selectOption({ label: '90 seconds' });
+  await page.getByLabel('Time per question').selectOption('Untimed');
   await page.getByRole('button', { name: 'Begin answering' }).click();
   await expect(page.getByRole('alert')).toContainText('confirm all three consent statements');
   await page.getByRole('checkbox', { name: 'I am 18 years of age or older.' }).check();
@@ -189,20 +190,106 @@ test('a participant can enter their details on the homepage and begin answering 
   await page.getByRole('checkbox', { name: 'I consent to administrator access to my submitted answers.' }).check();
   await page.getByRole('button', { name: 'Begin answering' }).click();
   await expect(page).toHaveURL(/\/challenge$/);
-  await expect(page.locator('.question-progress')).toContainText('Question 1 of 15');
-  await expect(page.getByRole('timer')).toHaveAccessibleName(/(?:8\d|90) seconds remaining/);
+  await expect(page.locator('.question-progress')).toContainText('Question 1 of 30');
+  await expect(page.getByText('Untimed', { exact: true })).toBeVisible();
   await answer(page);
-  await expect(page.locator('.question-progress')).toContainText('Question 2 of 15');
+  await expect(page.locator('.question-progress')).toContainText('Question 2 of 30');
   await page.reload();
-  await expect(page.locator('.question-progress')).toContainText('Question 2 of 15');
-  for (let position = 2; position <= 15; position++) {
-    await expect(page.locator('.question-progress')).toContainText('Question ' + position + ' of 15');
+  await expect(page.locator('.question-progress')).toContainText('Question 2 of 30');
+  for (let position = 2; position <= 30; position++) {
+    await expect(page.locator('.question-progress')).toContainText('Question ' + position + ' of 30');
     await page.getByRole('button', { name: 'Prefer not to answer' }).click();
   }
   await page.getByRole('button', { name: 'Submit Soul Challenge' }).click();
-  await expect(page.getByRole('heading', { name: 'Your quick reflection' })).toBeVisible();
-  await expect(page.getByLabel('Response coverage')).toContainText('1 of 15');
-  await expect(page.getByRole('heading', { name: 'Choices to reflect on' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /SOUL CHALLENGE\s*COMPLETED/ })).toBeVisible();
+  await expect(page.getByText('Your Soul Summary is ready and awaiting administrator approval.')).toBeVisible({ timeout: 15000 });
+  await expect(page.getByRole('heading', { name: 'Your quick reflection' })).toHaveCount(0);
   await page.reload();
-  await expect(page.getByRole('heading', { name: 'Your quick reflection' })).toBeVisible();
+  await expect(page.getByText('Your Soul Summary is ready and awaiting administrator approval.')).toBeVisible();
+});
+
+test('V3 bilingual invitation, live preview, reviewed PDF, 60-second reveal and unchanged expiration', async ({ browser }) => {
+  test.setTimeout(145_000);
+  const { ctx, page: admin } = await adminLogin(browser);
+  const link = await invitation(admin, 'V3 bilingual QA ' + Date.now(), 30, '3.0.0');
+  await admin.getByRole('link', { name: 'Open live dashboard' }).click();
+  const participantContext = await browser.newContext({ baseURL, viewport: { width: 420, height: 850 } });
+  const participant = await participantContext.newPage();
+  try {
+    await consent(participant, link, true);
+    await expect(participant.getByRole('button', { name: 'English' })).toHaveAttribute('aria-pressed', 'true');
+    const card = participant.locator('[data-question-id]');
+    const id = (await card.getAttribute('data-question-id'))!;
+    const English = await participant.locator('.question-title').innerText();
+    const control = participant.locator('.choices input').first();
+    const picked = await control.count() ? await control.getAttribute('data-option-id') : null;
+    const ranks = participant.locator('.ranking li');
+    const ranking = picked ? [] : await ranks.evaluateAll(items => items.map(item => item.getAttribute('data-option-id')));
+    if (picked) await control.check();
+    else {
+      [ranking[0], ranking[1]] = [ranking[1], ranking[0]];
+      await participant.getByRole('button', { name: /^Move .* down$/ }).first().click();
+      await expect(ranks.first()).toHaveAttribute('data-option-id', ranking[0]!);
+    }
+    const token = await participant.evaluate(() => sessionStorage.getItem('soul.participant'));
+    const headers = { Authorization: 'Bearer ' + token };
+    const before = await (await participant.request.get(base + '/api/v1/participant/session', { headers })).json();
+    const translated = participant.waitForResponse(res => res.url().endsWith('/participant/language') && res.request().method() === 'POST');
+    await participant.getByRole('button', { name: 'മലയാളം' }).click();
+    const inMalayalam = await (await translated).json();
+    await expect(card).toHaveAttribute('data-question-id', id);
+    await expect(participant.locator('.question-title')).toContainText(/[\u0d00-\u0d7f]/u);
+    expect(await participant.locator('.question-title').innerText()).not.toBe(English);
+    expect(await participant.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(420);
+    await expect(participant.locator('.choices').first()).toContainText(/[\u0d00-\u0d7f]/u);
+    if (picked) await expect(participant.locator('input[data-option-id="' + picked + '"]')).toBeChecked();
+    else expect(await participant.locator('.ranking li').evaluateAll(items => items.map(item => item.getAttribute('data-option-id')))).toEqual(ranking);
+    expect(Date.parse(inMalayalam.question.deadline) - Date.parse(before.question.deadline)).toBe(10_000);
+    const retranslated = participant.waitForResponse(res => res.url().endsWith('/participant/language') && res.request().method() === 'POST');
+    await participant.getByRole('button', { name: 'English' }).click();
+    expect((await (await retranslated).json()).question.deadline).toBe(inMalayalam.question.deadline);
+    const formats: Record<string, number> = {};
+    for (let i = 1; i <= 30; i++) {
+      await expect(participant.locator('.question-progress')).toContainText('Question ' + i + ' of 30');
+      const format = (await participant.locator('.question-meta .overline').textContent())!.trim();
+      formats[format] = (formats[format] ?? 0) + 1;
+      if (i === 30) expect(format).toBe('Reflection');
+      await answer(participant);
+      if (i === 1) {
+        await expect(admin.getByText('Preliminary deterministic analysis', { exact: true })).toBeVisible();
+        await admin.getByRole('button', { name: 'Pause Live Preview' }).click();
+        await expect(admin.getByText('Live preview paused. Progress continues above.')).toBeVisible();
+      }
+      if (i === 4) {
+        await admin.getByRole('button', { name: 'Resume Live Preview' }).click();
+        await expect(admin.getByText('Preliminary deterministic analysis', { exact: true })).toBeVisible();
+      }
+    }
+    expect(formats).toEqual({ 'Situational Judgement': 12, 'Single Choice': 7, 'Multiple Selection': 4, 'Yes No': 4, 'Priority Ranking': 2, Reflection: 1 });
+    await participant.getByRole('button', { name: 'Submit Soul Challenge' }).click();
+    await expect(participant.getByText('Your Soul Summary is ready and awaiting administrator approval.')).toBeVisible({ timeout: 15_000 });
+    expect((await participant.request.get(base + '/api/v1/participant/results', { headers })).status()).toBe(403);
+    await admin.getByRole('link', { name: 'Open report' }).click();
+    await expect(admin.getByRole('heading', { name: 'Overall conclusion', exact: true })).toBeVisible();
+    await admin.getByRole('button', { name: 'മലയാളം' }).click();
+    await expect(admin.getByRole('heading', { name: 'മൊത്തത്തിലുള്ള നിഗമനം', exact: true })).toBeVisible();
+    await admin.getByRole('button', { name: 'Approve participant summary' }).click();
+    await expect(admin.getByText('Approved revision', { exact: false })).toBeVisible();
+    for (const language of ['English', 'Malayalam']) {
+      const download = admin.waitForEvent('download');
+      await admin.getByRole('button', { name: 'Download ' + language + ' PDF' }).click();
+      expect((await download).suggestedFilename()).toMatch(/-(?:en|ml)\.pdf$/);
+    }
+    await admin.getByRole('button', { name: 'Reveal results' }).click();
+    await admin.getByRole('button', { name: '60s', exact: true }).click();
+    await admin.getByRole('button', { name: 'Confirm reveal' }).click();
+    await expect(participant.getByRole('heading', { name: 'Your reflection results' })).toBeVisible();
+    const visible = await (await participant.request.get(base + '/api/v1/participant/results', { headers })).json();
+    await participant.getByRole('button', { name: 'മലയാളം' }).click();
+    await expect(participant.getByRole('heading', { name: 'നിങ്ങളുടെ വിലയിരുത്തൽ ഫലം' })).toBeVisible();
+    const inMalayalamResults = await (await participant.request.get(base + '/api/v1/participant/results', { headers })).json();
+    expect(inMalayalamResults.expiresAt).toBe(visible.expiresAt);
+    await expect(participant.getByRole('heading', { name: 'Soul Challenge പൂർത്തിയായി' })).toBeVisible({ timeout: 67_000 });
+    expect((await participant.request.get(base + '/api/v1/participant/results', { headers })).status()).toBe(403);
+  } finally { await participantContext.close(); await ctx.close(); }
 });

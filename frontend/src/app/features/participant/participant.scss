@@ -1,6 +1,9 @@
 :host { display:block; background: radial-gradient(ellipse at 50% 15%, #142018, var(--bg) 64%); }
 .participant-main { min-height: calc(100svh - 154px); width: min(100%, 825px); margin: auto; padding: clamp(24px,6vw,70px) 18px 45px; display: grid; align-content: center; gap: 13px; }
 .session-header .badge .beacon { height: 6px; width: 6px; }
+@media (max-width: 580px) {
+  .session-header .public-inner { flex-wrap: wrap; padding-block: 9px; }
+}
 .beacon.dim { background: var(--gold); box-shadow: none; }
 .question-card { padding: clamp(20px, 4.7vw, 43px); animation: rise .3s ease both; box-shadow: 0 17px 58px #0005; }
 .question-card h1 { font-size: clamp(28px, 5vw, 47px); }
@@ -16,14 +19,14 @@
 .timer.mid { --tone:var(--gold); }
 .timer.alert { --tone:var(--danger); }
 .timer span { display:grid; place-items:center; inset:0; width: 51px; height: 51px; background:var(--surface); border-radius:50%; font: 700 24px var(--display); font-variant-numeric: tabular-nums; }
-.choices { display: grid; gap: 8px; margin: 0; padding: 0; }
+.choices { display: grid; gap: 8px; margin: 0; padding: 0; min-inline-size: 0; }
 .choices legend { float: left; margin: 0 0 4px; padding: 0; width: 100%; }
 .answer-choice, .ranking li { display:flex; align-items:center; gap:12px; padding:11px 13px; background:#0c150f; border:1px solid var(--line-strong); border-radius:9px; cursor:pointer; min-height:48px; }
 .answer-choice:has(input:focus-visible), .answer-choice:hover, .answer-choice.chosen { border-color:#8cbd6f; }
 .answer-choice.chosen { background:#20301d; }
 .answer-choice input { margin:0; }
 .ranking { list-style:none; }
-.ranking li > span:not(.rank-grip) { flex:1; }
+.ranking li > span:not(.rank-grip) { flex:1; min-width:0; overflow-wrap:anywhere; }
 .rank-grip { cursor:grab; color:var(--muted); touch-action:none; }
 .cdk-drag-placeholder { opacity:.2; }
 .cdk-drag-preview { list-style:none; display:flex; align-items:center; gap:12px; padding:11px 13px; border:1px solid var(--line-strong); border-radius:9px; background:#15241a; color:var(--ink); }

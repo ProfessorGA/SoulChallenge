@@ -18,8 +18,11 @@ public sealed class ReportGenerationService : IReportGenerationService
 
     static ReportGenerationService() => GlobalFontSettings.FontResolver = new FontResolver();
 
-    public byte[] Pdf(Challenge challenge, AnalysisReport report, IReadOnlyList<ChallengeQuestion> questions, IReadOnlyList<ReportRevision> revisions)
+    public byte[] Pdf(Challenge challenge, AnalysisReport report, IReadOnlyList<ChallengeQuestion> questions, IReadOnlyList<ReportRevision> revisions,
+        string language = "en")
     {
+        if (report.Content.SoulSummary is not null)
+            return BilingualPdf.Render(challenge, report, questions, revisions, language);
         var content = AssessmentAnalysisService.ForDisplay(report.Content, questions);
         var doc = new Document();
         doc.Info.Title = "Soul Challenge | Confidential reflection report";

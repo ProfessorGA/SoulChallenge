@@ -20,7 +20,8 @@ public interface IAiAnalysisService
 }
 public interface IReportGenerationService
 {
-    byte[] Pdf(Challenge challenge, AnalysisReport report, IReadOnlyList<ChallengeQuestion> questions, IReadOnlyList<ReportRevision> revisions);
+    byte[] Pdf(Challenge challenge, AnalysisReport report, IReadOnlyList<ChallengeQuestion> questions, IReadOnlyList<ReportRevision> revisions,
+        string language = "en");
 }
 
 public sealed class AssessmentAnalysisService : IAssessmentScoringService, IResponseConsistencyService, IAssessmentAnalysisService
@@ -29,12 +30,13 @@ public sealed class AssessmentAnalysisService : IAssessmentScoringService, IResp
     private const string LegacyNote = "This assessment used the V1 bank. Interpret its historical observations as item-specific reflections.";
     private const string V2Note = "These original questions are unvalidated. Different question sets are not statistically equivalent. Coverage describes which items were presented and answered.";
     private readonly ResponseConsistencyService consistency = new();
+    private readonly SoulSummaryGenerationService summaries = new();
 
     public Dimension[] Score(IReadOnlyList<ChallengeQuestion> items, int threshold) =>
         items.GroupBy(x => x.Snapshot.Definition.Category).Select(group =>
         {
             var answered = group.Where(x => x.Status == ResponseStatus.Answered).ToArray();
-            if (group.First().Snapshot.BankVersion == BankVersions.V2) return new Dimension(group.Key, group.Count(), answered.Length, null);
+            if (group.First().Snapshot.BankVersion != BankVersions.V1) return new Dimension(group.Key, group.Count(), answered.Length, null);
             var values = answered.Select(x => Chosen(x).Where(o => o.Index.HasValue).Select(o => o.Index!.Value).ToArray())
                 .Where(x => x.Length > 0).Select(x => x.Average()).ToArray();
             return new Dimension(group.Key, group.Count(), answered.Length,
@@ -57,6 +59,13 @@ public sealed class AssessmentAnalysisService : IAssessmentScoringService, IResp
     {
         var bank = items.FirstOrDefault()?.Snapshot.BankVersion ?? BankVersions.V1;
         var answered = items.Where(x => x.Status == ResponseStatus.Answered).ToArray();
+        if (bank == BankVersions.V3)
+        {
+            var summary = summaries.Generate(items);
+            return new(answered.Length, items.Count(x => x.Status == ResponseStatus.Skipped), items.Count(x => x.Status == ResponseStatus.TimedOut),
+                Score(items, threshold), [], [], summary.Limitation.En, "3.0", bank, items.Count, Coverage(items),
+                answered.Select(SoulSummaryGenerationService.Evidence).ToArray(), summary);
+        }
         var evidence = bank == BankVersions.V2 ? answered.Select(ResponseInterpretationService.Evidence).ToArray() : null;
         var observations = evidence is not null ? evidence.Select(ResponseInterpretationService.Interpret).ToArray() :
             answered.Select(x => new Observation(
@@ -70,7 +79,7 @@ public sealed class AssessmentAnalysisService : IAssessmentScoringService, IResp
 
     public static ReportContent ForDisplay(ReportContent content, IReadOnlyList<ChallengeQuestion>? history = null)
     {
-        if (content.BankVersion == BankVersions.V2) return content;
+        if (content.BankVersion != BankVersions.V1) return content;
         return content with
         {
             Positions = content.Positions > 0 ? content.Positions : content.Answered + content.Skipped + content.TimedOut,

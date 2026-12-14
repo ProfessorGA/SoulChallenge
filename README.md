@@ -1,14 +1,14 @@
-# Soul Challenge 2.0.0
+# Soul Challenge 3.0.0
 
-**Discover the person within.** Soul Challenge is a private reflection on character and relationship values. Participants can start from the homepage with a display name and consent, or join using an administrator’s invitation. An administrator can follow progress with participant-controlled live sharing, review deterministic findings, and open a time-limited participant view. The standard challenge contains 15 adaptive scenarios with 30 seconds per question.
+**Discover the person within.** Soul Challenge is a private reflection on character and relationship values. Participants can start from the homepage or use an invitation. A standard V3 challenge presents 30 adaptive scenarios in English or Malayalam. The administrator can review the automatic Soul Summary, download either PDF and open time-limited participant access.
 
 [Open Soul Challenge](https://soul-challenge.vercel.app/) · [Administrator sign-in](https://soul-challenge.vercel.app/admin/login)
 
 The application uses Angular 21, ASP.NET Core 10, Identity, EF Core, PostgreSQL, SignalR, Chart.js and PDFsharp/MigraDoc. External AI is optional and starts disabled.
 
-The V2 bank contains [all 150 supplied questions and options](database/seed/questions.v2.json) across 15 topics. The standard session mixes six formats, closes with a reflection question, and supports a longer response window. Reports cite the choices behind each observation and show topic and format coverage. The questions are original and unvalidated, and different question sets are not statistically equivalent.
+The [V3 bank](database/seed/questions.v3.json) combines 150 inherited V2 scenarios and 150 additional original items across eight dimensions. Standard time varies with difficulty. Participants may choose extended or untimed access. Reports summarize hypothetical choices and coverage, cite evidence, and acknowledge the limits of the original assessment.
 
-Existing challenges and reports retain the V1 bank and their saved responses. New invitations default to V2. The administrator can choose V1, browse either bank, preview a synthetic sequence and publish new question versions.
+Existing challenges and reports retain their original bank, configuration and responses. Administrators can choose the V2 quick assessment, review translations or preview a synthetic V3 sequence. [V3 upgrade](docs/V3_UPGRADE.md)
 
 ## Start on Windows
 

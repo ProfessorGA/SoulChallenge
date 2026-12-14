@@ -23,12 +23,12 @@ public sealed class ApiTests(ApiFixture api) : IClassFixture<ApiFixture>
         using var visitor = api.Client();
         var input = new EnrollmentInput("  Self-start QA " + Guid.NewGuid().ToString("N")[..8] + "  ",
             Secrets.Generate(), Consent(false, false), 90);
-        await Expect(visitor.PostAsJsonAsync("participant/enroll", input with { Consent = null }), HttpStatusCode.BadRequest);
-        await Expect(visitor.PostAsJsonAsync("participant/enroll", input with { ParticipantName = " " }), HttpStatusCode.BadRequest);
-        await Expect(visitor.PostAsJsonAsync("participant/enroll", input with { AccommodationSeconds = 181 }), HttpStatusCode.BadRequest);
+        await Expect(visitor.PostAsJsonAsync("participant/enroll", input with { Consent = null }, Store.Json), HttpStatusCode.BadRequest);
+        await Expect(visitor.PostAsJsonAsync("participant/enroll", input with { ParticipantName = " " }, Store.Json), HttpStatusCode.BadRequest);
+        await Expect(visitor.PostAsJsonAsync("participant/enroll", input with { AccommodationSeconds = 181 }, Store.Json), HttpStatusCode.BadRequest);
         var joined = await Task.WhenAll(
-            Data(visitor.PostAsJsonAsync("participant/enroll", input)),
-            Data(visitor.PostAsJsonAsync("participant/enroll", input)));
+            Data(visitor.PostAsJsonAsync("participant/enroll", input, Store.Json)),
+            Data(visitor.PostAsJsonAsync("participant/enroll", input, Store.Json)));
         var id = joined[0].GetProperty("id").GetGuid();
         var token = joined[0].GetProperty("token").GetString();
         api.Track(id);
@@ -41,13 +41,13 @@ public sealed class ApiTests(ApiFixture api) : IClassFixture<ApiFixture>
         var state = await Data(participant.GetAsync("participant/session"));
         Assert.Equal(input.ParticipantName.Trim(), state.GetProperty("participantName").GetString());
         Assert.Equal("InProgress", state.GetProperty("status").GetString());
-        Assert.Equal("2.0.0", state.GetProperty("bankVersion").GetString());
-        Assert.Equal(15, state.GetProperty("questionCount").GetInt32());
+        Assert.Equal("3.0.0", state.GetProperty("bankVersion").GetString());
+        Assert.Equal(30, state.GetProperty("questionCount").GetInt32());
         Assert.Equal(JsonValueKind.Null, state.GetProperty("quickReflection").ValueKind);
         Assert.False(state.GetProperty("consent").GetProperty("live").GetBoolean());
         Assert.False(state.GetProperty("consent").GetProperty("ai").GetBoolean());
         var first = state.GetProperty("question");
-        Assert.Equal(90, (first.GetProperty("deadline").GetDateTimeOffset() - first.GetProperty("presentedAt").GetDateTimeOffset()).TotalSeconds);
+        Assert.InRange((first.GetProperty("deadline").GetDateTimeOffset() - first.GetProperty("presentedAt").GetDateTimeOffset()).TotalSeconds, 90, 120);
         Assert.Equal(1, first.GetProperty("position").GetInt32());
         var next = await Data(participant.PostAsJsonAsync("participant/answer", new { questionId = first.GetProperty("id"), optionIds = Selected(first) }));
         Assert.Equal(2, next.GetProperty("question").GetProperty("position").GetInt32());
@@ -60,19 +60,99 @@ public sealed class ApiTests(ApiFixture api) : IClassFixture<ApiFixture>
         Assert.Equal(1, await db.Consents.CountAsync(x => x.ChallengeId == id));
         Assert.Equal(1, await db.Challenges.CountAsync(x => x.ParticipantName == input.ParticipantName.Trim()));
 
-        for (var position = 2; position <= 15; position++)
+        for (var position = 2; position <= 30; position++)
         {
             var question = next.GetProperty("question");
             next = await Data(participant.PostAsJsonAsync("participant/answer", new { questionId = question.GetProperty("id"), optionIds = Selected(question) }));
         }
         var submitted = await Data(participant.PostAsync("participant/submit", null));
-        var quick = submitted.GetProperty("quickReflection");
-        Assert.Equal(3, quick.GetProperty("highlights").GetArrayLength());
-        Assert.False(quick.TryGetProperty("evidence", out _));
-        Assert.False(quick.TryGetProperty("ai", out _));
-        Assert.Equal(quick.GetRawText(), (await Data(participant.GetAsync("participant/session"))).GetProperty("quickReflection").GetRawText());
+        Assert.Equal(JsonValueKind.Null, submitted.GetProperty("quickReflection").ValueKind);
+        await Expect(participant.GetAsync("participant/results"), HttpStatusCode.Forbidden);
+        var report = await api.Report(admin, id);
+        Assert.Equal(30, report.GetProperty("report").GetProperty("content").GetProperty("answered").GetInt32());
         var deleted = await Data(participant.PostAsync("participant/deletion-request", null));
         Assert.Equal(JsonValueKind.Null, deleted.GetProperty("quickReflection").ValueKind);
+    }
+
+    [Fact]
+    public async Task V3BilingualResultsRequireTheApprovedImmutableRevision()
+    {
+        using var admin = await api.Admin();
+        var created = await Data(admin.PostAsJsonAsync("admin/challenges", new { participantName = "Synthetic V3 invitation" }));
+        Assert.Equal("3.0.0", created.GetProperty("bankVersion").GetString());
+        var id = created.GetProperty("id").GetGuid();
+        api.Track(id);
+        var bank = await Data(admin.GetAsync("admin/questions?bankVersion=3.0.0"));
+        Assert.Equal(300, bank.GetProperty("total").GetInt32());
+        using var participant = await api.Join(new Uri(created.GetProperty("invitationUrl").GetString()!).Fragment.TrimStart('#'));
+        await Data(participant.PostAsJsonAsync("participant/consent", Consent(true, false)));
+        var state = await Data(participant.PostAsJsonAsync("participant/start", new { }));
+        var original = state.GetProperty("question");
+        var questionId = original.GetProperty("id").GetGuid();
+        var deadline = original.GetProperty("deadline").GetDateTimeOffset();
+        var english = original.GetProperty("text").GetString();
+        Assert.NotEqual(english, original.GetProperty("malayalam").GetString());
+        Assert.False(original.TryGetProperty("primary", out _));
+        Assert.All(original.GetProperty("options").EnumerateArray(), option =>
+        {
+            Assert.False(option.TryGetProperty("tag", out _));
+            Assert.NotEqual(option.GetProperty("text").GetString(), option.GetProperty("malayalam").GetString());
+        });
+        var switched = await Data(participant.PostAsJsonAsync("participant/language", new { language = "ml", questionId }));
+        Assert.Equal("ml", switched.GetProperty("language").GetString());
+        Assert.Equal(questionId, switched.GetProperty("question").GetProperty("id").GetGuid());
+        Assert.Equal(deadline.AddSeconds(10), switched.GetProperty("question").GetProperty("deadline").GetDateTimeOffset());
+        state = await Data(participant.PostAsJsonAsync("participant/language", new { language = "en", questionId }));
+        Assert.Equal(deadline.AddSeconds(10), state.GetProperty("question").GetProperty("deadline").GetDateTimeOffset());
+        for (var position = 1; position <= 30; position++)
+        {
+            var question = state.GetProperty("question");
+            Assert.Equal(position, question.GetProperty("position").GetInt32());
+            state = await Data(participant.PostAsJsonAsync("participant/answer", new { questionId = question.GetProperty("id"), optionIds = Selected(question) }));
+            if (position == 1)
+            {
+                var live = await Data(admin.GetAsync($"admin/challenges/{id}/live"));
+                Assert.Equal(JsonValueKind.Object, live.GetProperty("preliminary").ValueKind);
+                await Data(participant.PostAsJsonAsync("participant/preferences", new { live = false, ai = false }));
+                var restricted = await Data(admin.GetAsync($"admin/challenges/{id}/live"));
+                Assert.Equal(JsonValueKind.Null, restricted.GetProperty("preliminary").ValueKind);
+                Assert.Equal(JsonValueKind.Null, restricted.GetProperty("currentQuestion").ValueKind);
+                Assert.Empty(restricted.GetProperty("answers").EnumerateArray());
+            }
+        }
+        Assert.Equal(JsonValueKind.Null, state.GetProperty("question").ValueKind);
+        await Data(participant.PostAsync("participant/submit", null));
+        await Expect(participant.GetAsync("participant/results"), HttpStatusCode.Forbidden);
+        var report = (await api.Report(admin, id)).GetProperty("report");
+        var draft = report.GetProperty("draftRevisionId").GetGuid();
+        var summary = report.GetProperty("content").GetProperty("soulSummary");
+        Assert.Equal(8, summary.GetProperty("coverage").GetArrayLength());
+        Assert.NotEqual(summary.GetProperty("executive").GetProperty("en").GetString(), summary.GetProperty("executive").GetProperty("ml").GetString());
+        await Expect(admin.PostAsJsonAsync($"admin/reports/{id}/review", new { approveForReveal = true, revisionId = Guid.NewGuid() }), HttpStatusCode.Conflict);
+        await Data(admin.PostAsJsonAsync($"admin/reports/{id}/review", new { approveForReveal = true, revisionId = draft }));
+        await Data(admin.PostAsJsonAsync($"admin/challenges/{id}/reveal", new { durationSeconds = 60 }));
+        var visible = await Data(participant.GetAsync("participant/results"));
+        Assert.False(visible.TryGetProperty("evidence", out _));
+        var expiresAt = visible.GetProperty("expiresAt").GetDateTimeOffset();
+        await Data(participant.PostAsJsonAsync("participant/language", new { language = "ml" }));
+        Assert.Equal(expiresAt, (await Data(participant.GetAsync("participant/results"))).GetProperty("expiresAt").GetDateTimeOffset());
+        var nextDraft = (await Data(admin.PostAsJsonAsync($"admin/reports/{id}/commentary",
+            new { revisionId = draft, en = "Consider how context shapes these choices.", ml = "സാഹചര്യം തീരുമാനങ്ങളെ എങ്ങനെ സ്വാധീനിക്കുന്നുവെന്ന് ആലോചിക്കുക." })))
+            .GetProperty("revisionId").GetGuid();
+        Assert.NotEqual(draft, nextDraft);
+        await Expect(participant.GetAsync("participant/results"), HttpStatusCode.Forbidden);
+        await Expect(admin.PostAsJsonAsync($"admin/reports/{id}/review", new { approveForReveal = true, revisionId = draft }), HttpStatusCode.Conflict);
+        await Data(admin.PostAsJsonAsync($"admin/reports/{id}/review", new { approveForReveal = true, revisionId = nextDraft }));
+        await Data(admin.PostAsJsonAsync($"admin/challenges/{id}/reveal", new { durationSeconds = 60 }));
+        Assert.Equal(JsonValueKind.Object, (await Data(participant.GetAsync("participant/results"))).GetProperty("commentary").ValueKind);
+        using var pdf = await Expect(admin.GetAsync($"admin/reports/{id}/pdf?language=ml"), HttpStatusCode.OK);
+        Assert.Contains("NotoSansMalayalam", System.Text.Encoding.Latin1.GetString(await pdf.Content.ReadAsByteArrayAsync()));
+        try
+        {
+            api.Clock.ShiftSeconds(61);
+            await Expect(participant.GetAsync("participant/results"), HttpStatusCode.Forbidden);
+        }
+        finally { api.Clock.ShiftSeconds(0); }
     }
 
     [Fact]
@@ -301,7 +381,7 @@ public sealed class ApiTests(ApiFixture api) : IClassFixture<ApiFixture>
 
     private async Task<(Guid Id, string Token)> NewChallenge(HttpClient admin, int questionCount = 15)
     {
-        var challenge = await Data(admin.PostAsJsonAsync("admin/challenges", new { participantName = "Synthetic QA", questionCount }));
+        var challenge = await Data(admin.PostAsJsonAsync("admin/challenges", new { participantName = "Synthetic QA", questionCount, bankVersion = "2.0.0" }));
         var id = challenge.GetProperty("id").GetGuid();
         api.Track(id);
         return (id, new Uri(challenge.GetProperty("invitationUrl").GetString()!).Fragment.TrimStart('#'));

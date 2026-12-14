@@ -2,7 +2,28 @@
   <p>{{id ? 'Saving creates a new version for future presentations.' : 'Write a balanced hypothetical scenario with plausible alternatives.'}}</p></div>
   <a class="button button-outline" routerLink="/admin/question-bank"><svg class="icon" [lucideIcon]="icons.ArrowLeft" [size]="16" aria-hidden="true"></svg> Question bank</a></div>
 @if (error()) { <p class="notice error" role="alert">{{error()}}</p> }
-@if (!id || row()) {
+@if (message()) { <p class="notice" role="status">{{message()}}</p> }
+@if (row()?.definition?.v3; as meta) {
+  <section class="panel stack editor">
+    <div class="actions"><h2>Bilingual question</h2><span class="badge">{{meta.translationStatus}}</span></div>
+    <p><code>{{row()?.code}}</code> · version {{row()?.version}} · {{label(meta.primary)}} · {{label(meta.phase)}} · {{meta.defaultTimeSeconds}}s</p>
+    <div class="actions">@for (version of row()?.versions ?? []; track version) { <button type="button" class="button button-plain" (click)="showVersion(version)">Preview version {{version}}</button> }</div>
+    <form class="stack" [formGroup]="form" (ngSubmit)="saveTranslation()">
+      <p>{{row()?.definition?.text}}</p>
+      <label class="field">Malayalam question<textarea [formControl]="translatedText" lang="ml" maxlength="900" required></textarea></label>
+      <div class="options-editor" formArrayName="options">
+        @for (option of options.controls; track option; let i = $index) {
+          <div class="option-editor stack" [formGroupName]="i">
+            <p>{{option.value.id}}. {{option.value.text}}</p>
+            <label class="field">Malayalam option {{option.value.id}}<input formControlName="malayalam" lang="ml" required maxlength="360"></label>
+          </div>
+        }
+      </div>
+      <label class="check"><input type="checkbox" [formControl]="translationReviewed"> I reviewed the Malayalam meaning against the English question and options.</label>
+      <button class="button button-primary" type="submit" [disabled]="busy() || translatedText.invalid">Save translation as new version</button>
+    </form>
+  </section>
+} @else if (!id || row()) {
   <form class="panel stack editor" [formGroup]="form" (ngSubmit)="save()">
     <div class="form-grid">
       <label class="field"><span>Question code <small>{{id ? '' : '(optional)'}}</small></span><input formControlName="code" maxlength="48" [readOnly]="!!id"></label>
@@ -54,6 +75,7 @@
   <section class="panel stack editor"><div class="actions"><h2>{{history.code}} · Version {{history.version}}</h2>
     <button type="button" class="button button-outline" (click)="historical.set(null)">Close preview</button></div>
     <p>{{history.definition.text}}</p>
-    <ul>@for (option of history.definition.options; track option.id) { <li>{{option.id}}. {{option.text}}</li> }</ul>
+    @if (history.definition.v3) { <p lang="ml">{{history.definition.v3.malayalam}}</p> }
+    <ul>@for (option of history.definition.options; track option.id) { <li>{{option.id}}. {{option.text}} @if (option.malayalam) { <span lang="ml"> — {{option.malayalam}}</span> }</li> }</ul>
   </section>
 }

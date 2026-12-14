@@ -1,4 +1,9 @@
 :host { display: block; background: #090e0c; }
+.landing-header-actions { justify-content: end; gap: 8px; }
+@media (max-width: 420px) {
+ .landing-header-actions .login-link { font-size: 0; gap: 0; padding-inline: 8px; }
+ .landing-header-actions .login-arrow { display: none; }
+}
 .hero { overflow: hidden; border-bottom: 1px solid var(--line); position: relative; isolation: isolate; background: radial-gradient(ellipse at 75% 47%, #141f17 0%, #0a110d 44%, #090e0c 75%); }
 .hero-grid { position: absolute; inset: 0; z-index: -1; opacity: .26; background-image: linear-gradient(#243828 1px, transparent 1px), linear-gradient(90deg,#243828 1px,transparent 1px); background-size: 72px 72px; mask-image: linear-gradient(90deg,transparent 9%,#000 75%,transparent); }
 .hero-inner { position: relative; max-width: var(--content); min-height: 685px; padding: 109px var(--gutter) 110px; margin: auto; display: grid; align-items: center; isolation:isolate; }

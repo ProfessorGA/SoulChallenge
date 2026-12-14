@@ -1,5 +1,11 @@
 # Question engine
 
+## V3 selection
+
+V3 uses a [300-item bilingual bank](../database/seed/questions.v3.json). The planner assigns two core items to each dimension, then selects five adaptive, six cross-context, two clarification and one final reflection item. The format totals are 12 situational judgement, 7 single choice, 4 multiple selection, 4 stance, 2 ranking and 1 reflection. Phase-specific capacity and a constrained core format plan make the remaining slots feasible. Context and confirmed evidence rank eligible candidates. HMAC tie-breaking and versioned set reservations preserve variation and retry safety.
+
+## V1 and V2
+
 The [V2 bank](../database/seed/questions.v2.json) contains 150 supplied prompts, 10 per category. Options have stable IDs. The exclusive “None of these” option carries no evidence tag. The initializer validates the source definitions, inserts missing immutable version 1 rows, and checks the imported definitions against the source. The [V1 bank](../database/seed/questions.json) remains available for V1 challenges.
 
 | Standard format | Positions |

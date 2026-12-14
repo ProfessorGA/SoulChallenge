@@ -1,5 +1,7 @@
 # Privacy and retention
 
+V3 uses participant-scoped language preferences and stores translations in the question bank. Both V3 entry paths require administrator approval and temporary authorization for participant results. Optional AI receives only allowlisted anonymous counts and reference aliases after a current consent check.
+
 Participants enter a display name when starting from the homepage. Administrators set the display name on an invitation. Participants confirm adulthood, participation and administrator access to submitted answers. Live answers and external AI require separate opt-in controls. The app stores versioned revisions with timestamps. It collects no participant email, phone number, camera, microphone or contact data.
 
 Live screens query current consent. Optional consent withdrawal stops future sharing. Withdrawing before submission deletes the in-progress answer snapshots. A deletion request turns off optional sharing, removes saved AI commentary and closes result access. The administrator can fulfill the request with permanent deletion. Database foreign keys remove the session, snapshots, consent, report, notes, grant history and request together. Nonidentifying operational audit events remain.
