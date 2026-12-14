@@ -10,7 +10,7 @@ Use the existing [GitHub repository](https://github.com/ProfessorGA/SoulChalleng
 
 - Participants can start from the [Soul Challenge homepage](https://soul-challenge.vercel.app/#start). Use [administrator sign-in](https://soul-challenge.vercel.app/admin/login) to issue invitations.
 - The API runs on Render Free in Singapore and uses the isolated Neon PostgreSQL 17 `soulchallenge` project in Singapore. [Render API readiness](https://soul-challenge-api.onrender.com/health/ready)
-- The quick reflection release `456d235` is live on Render and Vercel. A production mobile test verified all 15 answers, the immediate participant summary, refresh recovery and the administrator report. The synthetic challenge was removed. [GitHub Actions verification](https://github.com/ProfessorGA/SoulChallenge/actions/runs/49140257160)
+- V3 release `01dbc79` is live on Render and Vercel. A production mobile test verified the 30-question bilingual assessment, both PDFs, current-revision approval and automatic result expiry. The synthetic challenge was removed. [GitHub Actions verification](https://github.com/ProfessorGA/SoulChallenge/actions/runs/49298769296)
 - The initial administrator is `Alens227`. Its generated password is stored in a Windows user-encrypted file outside the repository on the provisioning workstation. The Render service uses the database runtime role. External AI starts disabled.
 
 ## GitHub
